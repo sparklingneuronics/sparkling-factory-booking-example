@@ -79,10 +79,14 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
     const method = req.method === 'HEAD' ? 'GET' : req.method, path = url.pathname, token = tokenOf(req);
     if (method !== 'GET') checkOrigin(req);
     // Everything under /api/host/ needs the session, also addresses that don't exist (yet). Only signing in and out doesn't.
-    if (path.startsWith('/api/host/') && !['/api/host/sign-in', '/api/host/sign-out'].includes(path) && !signIn.isSignedIn(token)) throw new Refusal(401, 'sign_in', 'Please sign in.');
+    const forHost = path.startsWith('/api/host/') && !['/api/host/sign-in', '/api/host/sign-out'].includes(path);
+    const checkSession = () => { if (forHost && !signIn.isSignedIn(token)) throw new Refusal(401, 'sign_in', 'Please sign in.'); };
+    checkSession();
     const route = routes.find(one => one.method === method && one.path.test(path));
     if (!route) throw notFound();
-    return route.run({ params: route.path.exec(path)!.slice(1), query: url.searchParams, input: method === 'GET' ? {} : await readInput(req), token });
+    const input = method === 'GET' ? {} : await readInput(req);
+    checkSession();                                        // the body may have taken a while, and the host may have signed out meanwhile
+    return route.run({ params: route.path.exec(path)!.slice(1), query: url.searchParams, input, token });
   }
 
   async function page(req: IncomingMessage, res: ServerResponse, path: string) {
@@ -91,10 +95,12 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
     const go = (to: string) => { res.writeHead(303, { ...SAFE, Location: to, 'Cache-Control': 'no-store' }).end(); };
     if (path === '/host' && !signIn.isSignedIn(token)) return go('/host/sign-in');
     if (path === '/host/sign-in' && signIn.isSignedIn(token)) return go('/host');
+    const copied = /^\/b\/([\w-]{32})[^\w-]/.exec(path);   // a link with something copied along, such as the full stop after it
+    if (copied) return go(`/b/${copied[1]}`);
     const file = path === '/' ? 'guest/index.html' : /^\/b\/[\w-]+$/.test(path) ? 'guest/booking.html' : path === '/host' ? 'host/index.html' : path === '/host/sign-in' ? 'host/sign-in.html'
       : /^\/(guest|host|shared)\/[\w-]+(\.[\w-]+)*\.(css|js|svg|png|jpg|webp)$/.test(path) ? path.slice(1) : null;
     const content = file && await readFile(new URL(file, web)).catch(() => null);
-    if (!file || !content) throw notFound();
+    if (!file || !content) return void res.writeHead(404, { ...SAFE, 'Content-Type': TYPES.html, 'Cache-Control': 'no-store' }).end(await readFile(new URL('guest/not-found.html', web)));
     res.writeHead(200, { ...SAFE, 'Content-Type': TYPES[file.split('.').pop()!]!, 'Cache-Control': file.endsWith('.html') ? 'no-store' : 'no-cache' }).end(content);
   }
 

@@ -19,6 +19,7 @@ CREATE TABLE bookings (                                   -- everybody who booke
   status     TEXT    NOT NULL CHECK (status IN ('asked', 'booked', 'seated', 'left', 'given', 'cancelled', 'declined', 'waiting', 'gone')),
   link       TEXT    UNIQUE,                              -- the guest's secret; people from the door have none
   request_id TEXT    NOT NULL UNIQUE,                     -- made by the screen, so that a double tap is one booking
+  attempt    INTEGER NOT NULL DEFAULT 1,                  -- which try of that form is on it: an older one that arrives late changes nothing
   name       TEXT    NOT NULL CHECK (name <> ''),
   phone      TEXT    NOT NULL DEFAULT '',
   note       TEXT    NOT NULL DEFAULT '',
@@ -70,7 +71,7 @@ CREATE TABLE history (                                    -- what happened to a 
   at_ms      INTEGER NOT NULL,
   who        TEXT    NOT NULL CHECK (who IN ('guest', 'host', 'app')),
   what       TEXT    NOT NULL,
-  detail     TEXT    NOT NULL DEFAULT ''                  -- tables and times only, nothing about the person
+  detail     TEXT    NOT NULL DEFAULT ''                  -- tables, times and which fields were corrected; nothing about the person
 ) STRICT;
 CREATE INDEX history_by_booking ON history (booking_id, id);
 
@@ -84,4 +85,4 @@ CREATE TABLE sessions (
   ends_ms    INTEGER NOT NULL
 ) STRICT;
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

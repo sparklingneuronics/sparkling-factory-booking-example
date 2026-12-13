@@ -1,7 +1,7 @@
 // What the screens get to see. The guest's view holds one booking and nothing about anybody else; the host's view holds the evening.
 import { settings, stayFor } from './settings.ts';
 import { Room, tablesText, type Spot } from './room.ts';
-import { checkPeople, closeOldEvenings, freeTimes, load, movesFor, promisedWindow, stateOf, why, type Booking, type Context } from './rules.ts';
+import { checkPeople, closeOldEvenings, freeTimes, keptUntil, load, movesFor, promisedWindow, stateOf, timeOver, why, type Booking, type Context } from './rules.ts';
 import { dayOf, eveningEnd, eveningOf, minuteOf, timeOf, weekday, type Minute } from './time.ts';
 
 function look({ db, clock }: Context) {
@@ -17,19 +17,19 @@ export function timesView(context: Context, people: unknown) {
   checkPeople(people);
   const { now, room } = look(context), { groups, late, lengths } = settings;
   return {
-    now: clockText(now), restaurant: settings.restaurant, people, needsAnswer: people > groups.atOnceUpTo,
+    now: clockText(now), restaurant: settings.restaurant, phone: settings.phone, people, needsAnswer: people > groups.atOnceUpTo,
     limits: { people: groups.most, atOnceUpTo: groups.atOnceUpTo, name: lengths.name, phone: lengths.phone, note: lengths.note }, heldForMinutes: late.heldFor,
     windowSeats: Math.max(...room.spots.filter(spot => room.byWindow(spot)).map(spot => room.seats(spot))),
     days: freeTimes(room, people),
   };
 }
 export function guestView(context: Context, one: Booking) {
-  const { now, room } = look(context), state = stateOf(one, now);
-  const has = ['asked', 'booked', 'due', 'late', 'kept', 'decide', 'seated'].includes(state);      // has a table, or one pencilled in
+  const { now, room } = look(context), state = stateOf(one, now), over = timeOver(one, now);
+  const has = ['asked', 'booked', 'due', 'late', 'kept', 'decide', 'seated'].includes(state) && !over;      // has a table, or one pencilled in
   return {
-    now: clockText(now), restaurant: settings.restaurant,
+    now: clockText(now), restaurant: settings.restaurant, phone: settings.phone,
     booking: {
-      state, name: one.name, phone: one.phone, note: one.note, people: one.people, day: one.evening, time: timeOf(one.start_min), needsAnswer: one.people > settings.groups.atOnceUpTo,
+      state, timeOver: over, name: one.name, phone: one.phone, note: one.note, people: one.people, day: one.evening, time: timeOf(one.start_min), needsAnswer: one.people > settings.groups.atOnceUpTo,
       wish: one.wish, byWindow: has ? room.byWindow(one.tables) : null, twoTables: has ? one.tables.length > 1 : null, windowLost: has && promisedWindow(one) && !room.byWindow(one.tables),
       heldUntil: timeOf(one.held_until), yoursUntil: has && one.until > now ? timeOf(one.until) : null,      // never a time that's over: nobody is told to leave (TIME-1)
       saysLate: saysLate(one), cameAt: one.came_min === null ? null : timeOf(one.came_min),
@@ -53,15 +53,15 @@ export function eveningView(context: Context) {
   };
   const can = (one: Booking) => ({
     arrived: !why.arrived(one, room), keep: !why.keep(one, room), give: !why.give(one, room), undo: !why.undo(one, room), here: !why.here(one, room) && one.door_since === null,
-    left: !why.left(one, room), move: !why.move(one, room), answer: !why.answer(one, room),
+    left: !why.left(one, room), move: !why.move(one, room), answer: !why.answer(one, room), yes: !why.yes(one, room),
   });
   const bookingView = (one: Booking) => {
     const state = stateOf(one, now), seated = state === 'seated', expected = ['booked', 'due', 'late', 'kept', 'decide'].includes(state), windowNow = room.byWindow(one.tables);
     const next = seated ? room.nextAt(one.tables, one.from, one.id) : undefined;
-    const sitting = expected && one.start_min - now <= settings.host.nextIsNear ? room.whoSitsAt(one.tables, one.id) : undefined;
+    const sitting = expected && !timeOver(one, now) && one.start_min - now <= settings.host.nextIsNear ? room.whoSitsAt(one.tables, one.id) : undefined;
     return {
       id: one.id, kind: one.kind, state, name: one.name, phone: one.phone, note: one.note, people: one.people, day: one.evening, time: timeOf(one.start_min),
-      minutesLate: expected ? Math.max(0, now - one.start_min) : 0, heldUntil: expected ? timeOf(one.held_until) : null, kept: one.kept === 1, saysLate: saysLate(one),
+      minutesLate: expected ? Math.max(0, now - one.start_min) : 0, heldUntil: expected ? timeOf(one.held_until) : null, kept: one.kept === 1, keepUntil: why.keep(one, room) ? null : timeOf(keptUntil(one, now)), timeOver: timeOver(one, now), saysLate: saysLate(one),
       tables: one.tables, tablesText: tablesText(one.tables), byWindow: windowNow, from: timeOf(one.from), until: timeOf(one.until),
       wish: one.wish, windowPromise: promisedWindow(one) ? (windowNow ? 'kept' : 'broken') : null, moved: one.moved === 1,
       cameAt: one.came_min === null ? null : timeOf(one.came_min), leftAt: one.left_min === null ? null : timeOf(one.left_min), atDoor: state === 'given' && one.door_since !== null,
@@ -88,7 +88,8 @@ export function eveningView(context: Context) {
     return null;
   };
 
-  const states = tonight.map(one => [one, stateOf(one, now)] as const), sum = (...kinds: string[]) => states.filter(([, state]) => kinds.includes(state)).reduce((all, [one]) => all + one.people, 0);
+  // Whose booked time is over without coming isn't expected any more, but stays `late` until the host has closed the booking.
+  const states = tonight.map(one => [one, stateOf(one, now)] as const), sum = (...kinds: string[]) => states.filter(([one, state]) => kinds.includes(state) && !timeOver(one, now)).reduce((all, [one]) => all + one.people, 0);
   const coming = ['booked', 'due', 'late', 'kept', 'decide'];
   return {
     now: clockText(now), pretendTime: clock.pretend, restaurant: settings.restaurant, evening, open: !settings.opening.closedOn.includes(weekday(evening)),

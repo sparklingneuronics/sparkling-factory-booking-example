@@ -10,14 +10,16 @@ export const dataFolder = () => process.env.DATA_DIR || join(project, 'data');
 export const dataFile = () => join(dataFolder(), 'restaurant.db');
 
 function prepare(db: DatabaseSync): DatabaseSync {
-  db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');   // saved before anybody reads "booked"
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  // Saved before anybody reads "booked", also if the power goes. On a Mac the disk writes at once only when it's asked with fullfsync; elsewhere that changes nothing.
+  db.exec('PRAGMA fullfsync = ON; PRAGMA checkpoint_fullfsync = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
   return db;
 }
 export function openDatabase(file = dataFile()): DatabaseSync {
   if (!existsSync(file)) throw new Error('There is no data file yet. Make one with:  npm run db:new');
   const db = prepare(new DatabaseSync(file));
   const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  if (version !== 1) { db.close(); throw new Error('The data file is from another version of the app. Make a new one with:  npm run db:drop  and  npm run db:new'); }
+  if (version !== 2) { db.close(); throw new Error('The data file is from another version of the app. Make a new one with:  npm run db:drop  and  npm run db:new'); }
   return db;
 }
 export function createDatabase(file: string, room = madeUpRoom): DatabaseSync {

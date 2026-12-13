@@ -42,7 +42,7 @@ export async function openApp(t: TestContext, time = '12:00', day = FRIDAY) {
 
   let cookie = '';
   const app = {
-    db, logs, send,
+    db, logs, send, socketPath,
     setTime: (to: string, on = day) => { ms = at(on, to) * 60_000; },
     waitReal: (minutes: number) => { real += minutes * 60_000; },
     signIn: async () => { cookie = String((await send('POST', '/api/host/sign-in', { password: PASSWORD })).headers['set-cookie']).split(';')[0]!; return cookie; },

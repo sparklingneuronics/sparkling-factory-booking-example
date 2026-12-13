@@ -12,7 +12,7 @@ export type Context = { db: DatabaseSync; clock: Clock };
 export type Status = 'asked' | 'booked' | 'seated' | 'left' | 'given' | 'cancelled' | 'declined' | 'waiting' | 'gone';
 export type State = Status | 'due' | 'late' | 'kept' | 'decide' | 'over';
 export type Booking = {
-  id: number; kind: 'guest' | 'door'; status: Status; link: string | null; request_id: string; name: string; phone: string; note: string; people: number; wish: Wish;
+  id: number; kind: 'guest' | 'door'; status: Status; link: string | null; request_id: string; attempt: number; name: string; phone: string; note: string; people: number; wish: Wish;
   evening: string; start_min: Minute; held_until: Minute; kept: 0 | 1; says_late: number | null; moved: 0 | 1; door_since: Minute | null; came_min: Minute | null; left_min: Minute | null;
   tables: Spot; from: Minute; until: Minute;             // the table it has, or had last; people still waiting at the door have []
 };
@@ -38,6 +38,12 @@ export function stateOf(one: Booking, now: Minute): State {
   return now < one.start_min ? 'booked' : now - one.start_min < settings.late.amberAfter ? 'due' : 'late';
 }
 
+// The time they booked is over and nobody came, or nobody answered: there's no table to promise any more, and others may have it.
+export const timeOver = (one: Booking, now: Minute) => ['asked', 'booked'].includes(one.status) && now >= one.until;
+// Holding a table longer never reaches past the time it was booked for.
+const holdFor = (one: Booking, now: Minute, minutes: number) => Math.min(now + minutes, one.until);
+export const keptUntil = (one: Booking, now: Minute) => holdFor(one, now, settings.late.keepMore);
+
 // What stands in the way of an action now: null if it's possible. The screens' `can` and the actions themselves both ask here.
 type Why = (one: Booking, room: Room) => Refusal | null;
 const is = (one: Booking, room: Room, ...states: State[]) => states.includes(stateOf(one, room.now));
@@ -48,7 +54,7 @@ function wrongMoment(one: Booking, room: Room): Refusal {
   };
   return no('not_possible', words[state] ?? "That isn't possible for this booking now.", { state });
 }
-export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' | 'move' | 'answer' | 'seat' | 'late' | 'cancel', Why> = {
+export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' | 'move' | 'answer' | 'yes' | 'seat' | 'late' | 'cancel', Why> = {
   arrived: (one, room) => {
     if (one.status !== 'booked' || is(one, room, 'over')) return wrongMoment(one, room);
     if (room.now < one.start_min - settings.host.seatEarly) return no('too_early', `They're booked for ${timeOf(one.start_min)}. They can be seated from ${timeOf(one.start_min - settings.host.seatEarly)}.`);
@@ -57,7 +63,7 @@ export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' 
     if (room.now < one.start_min && !room.isFree(one.tables, room.now, one.start_min, one.id)) return no('table_taken', `${capital(tablesText(one.tables))} ${one.tables.length > 1 ? "aren't" : "isn't"} free yet.`);
     return null;
   },
-  keep: (one, room) => (is(one, room, 'decide') ? null : is(one, room, 'booked', 'due', 'late') ? no('still_held', `This table is held until ${timeOf(one.held_until)} anyway.`) : wrongMoment(one, room)),
+  keep: (one, room) => (is(one, room, 'decide') ? (timeOver(one, room.now) ? no('time_over', `They booked this table until ${timeOf(one.until)}, so it can't be kept any longer. "Give away" closes the booking.`) : null) : is(one, room, 'booked', 'due', 'late') ? no('still_held', `This table is held until ${timeOf(one.held_until)} anyway.`) : wrongMoment(one, room)),
   give: (one, room) => (is(one, room, 'decide') ? null
     : is(one, room, 'booked', 'due', 'late', 'kept') ? no('still_held', `The guests were told that this table is held until ${timeOf(one.held_until)}.`) : wrongMoment(one, room)),
   undo: (one, room) => {                                   // UNDO-1
@@ -67,8 +73,9 @@ export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' 
   },
   here: (one, room) => (one.status === 'given' && one.evening === eveningOf(room.now) ? null : no('not_possible', 'This is for guests whose table was given away this evening.', { state: stateOf(one, room.now) })),
   left: (one, room) => (one.status === 'seated' ? null : wrongMoment(one, room)),
-  move: (one, room) => (one.status === 'booked' && !is(one, room, 'over') ? null : wrongMoment(one, room)),
+  move: (one, room) => (one.status !== 'booked' || is(one, room, 'over') ? wrongMoment(one, room) : timeOver(one, room.now) ? no('time_over', 'The time of this booking is over.') : null),
   answer: (one, room) => (is(one, room, 'asked') ? null : one.status === 'asked' ? wrongMoment(one, room) : no('answered', 'This group has its answer, or has taken the question back.', { state: stateOf(one, room.now) })),
+  yes: (one, room) => why.answer(one, room) ?? (timeOver(one, room.now) ? no('time_over', `They asked for a table until ${timeOf(one.until)}, and that time is over. Only "no" is possible now.`) : null),
   seat: (one, room) => ((one.status === 'waiting' || (one.status === 'given' && one.door_since !== null)) && one.evening === eveningOf(room.now) ? null : no('not_possible', "They aren't waiting at the door.", { state: stateOf(one, room.now) })),
   late: (one, room) => {                                   // as in the mock: only on the day, and not after the 15 minutes
     if (is(one, room, 'decide')) return no('too_late', "We can't promise your table any more. If you're still coming, tell us at the door.");
@@ -133,7 +140,7 @@ const badRequestId = (id: unknown) => (typeof id !== 'string' || !/^[0-9a-f]{32}
 const badName = (name: string) => (!/[\p{L}\p{N}]/u.test(name) ? 'Please fill in a name.' : name.length > settings.lengths.name && `${tooLong(settings.lengths.name)} for the name.`);
 export function checkPeople(people: unknown): asserts people is number {
   check({ people: (!Number.isInteger(people) || (people as number) < 1) && 'Please choose how many people.' });
-  if ((people as number) > settings.groups.most) throw no('call_us', `For more than ${settings.groups.most} people, please call us.`);
+  if ((people as number) > settings.groups.most) throw no('call_us', `For more than ${settings.groups.most} people, please call us.`, { phone: settings.phone });
 }
 function checkTables(tables: unknown, room: Room): asserts tables is Spot {
   check({ tables: (!Array.isArray(tables) || !tables.every(Number.isInteger) || !room.isSpot(tables)) && 'tables must be one table, or two that can be pushed together, such as [5, 6].' });
@@ -153,7 +160,7 @@ export function freeTimes(room: Room, people: number) {
 }
 
 export function book(context: Context, input: Record<string, unknown>): Booking {
-  const { requestId, people, day, time, wish } = input, name = line(input.name), phone = line(input.phone), words = lines(input.note), { lengths, groups, opening, late } = settings;
+  const { requestId, attempt, people, day, time, wish } = input, name = line(input.name), phone = line(input.phone), words = lines(input.note), { lengths, groups, opening, late } = settings;
   checkPeople(people);
   check({
     requestId: badRequestId(requestId), day: !isDay(day) && 'Please choose a day.', time: !startTimes.includes(time as string) && 'Please choose one of the times.',
@@ -161,13 +168,21 @@ export function book(context: Context, input: Record<string, unknown>): Booking 
     phone: !phone ? 'Please fill in a phone number.' : phone.length > lengths.phone ? `${tooLong(lengths.phone)} for the phone number.`
       : (!/^\+?[\d ()./-]+$/.test(phone) || phone.replace(/\D/g, '').length < 6) && "This doesn't look like a phone number.",
     note: words.length > lengths.note && `${tooLong(lengths.note)} for the note.`,
+    attempt: attempt !== undefined && !(Number.isSafeInteger(attempt) && (attempt as number) > 0) && 'attempt must be 1, 2, 3 and so on.',
   });
   return change(context, ({ db, ms, now, room }) => {
     const start = at(day as string, time as string), stay = stayFor(people), where = wish as Wish;
     const before = load(db, 'request_id = ?', requestId as string)[0];
-    if (before) {                                          // a double tap, or the answer got lost on the way: the same booking again
-      if (before.kind === 'guest' && before.name === name && before.phone === phone && before.people === people && before.start_min === start && before.wish === where) return before;
-      throw no('request_used', 'This requestId belongs to another booking. Use a new one.');
+    if (before) {                                          // a double tap, or the answer got lost on the way: the same booking again, never a second one
+      const sameTable = before.kind === 'guest' && before.people === people && before.start_min === start && before.wish === where;
+      // Only `attempt` says that it's the same form sent again. Then the name and the phone number may have been corrected too, not only the note.
+      if (!sameTable || (attempt === undefined && (before.name !== name || before.phone !== phone))) throw no('request_used', 'This requestId belongs to another booking. Use a new one.');
+      const nth = (attempt as number | undefined) ?? before.attempt;
+      if (nth < before.attempt) return before;             // sent earlier, arrived later: what the guest typed last is there already
+      const newest = { name, phone, note: words }, corrected = (Object.keys(newest) as (keyof typeof newest)[]).filter(key => newest[key] !== before[key]);
+      if (corrected.length || nth > before.attempt) set(db, before.id, { ...newest, attempt: nth });
+      if (corrected.length) note({ db, ms }, before.id, 'guest', 'corrected', corrected.join(', '));        // which fields, never what's in them
+      return byId(db, before.id);
     }
     if (opening.closedOn.includes(weekday(day as string))) throw no('closed', "We're closed on that day.");
     if (start < now) throw no('past', 'That time is over. Please choose a later one.');
@@ -179,8 +194,8 @@ export function book(context: Context, input: Record<string, unknown>): Booking 
       throw any ? no('window_full', people > 4 ? 'Our window tables are too small for your group.' : 'No window table is free then.', { free }) : no('full', 'No table is free then.', { free });
     }
     const asks = people > groups.atOnceUpTo, link = randomBytes(24).toString('base64url');          // 192 bits
-    const { lastInsertRowid } = db.prepare(`INSERT INTO bookings (kind, status, link, request_id, name, phone, note, people, wish, evening, start_min, held_until, made_ms)
-      VALUES ('guest', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(asks ? 'asked' : 'booked', link, requestId as string, name, phone, words, people, where, day as string, start, start + late.heldFor, ms);
+    const { lastInsertRowid } = db.prepare(`INSERT INTO bookings (kind, status, link, request_id, attempt, name, phone, note, people, wish, evening, start_min, held_until, made_ms)
+      VALUES ('guest', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(asks ? 'asked' : 'booked', link, requestId as string, (attempt as number | undefined) ?? 1, name, phone, words, people, where, day as string, start, start + late.heldFor, ms);
     const id = Number(lastInsertRowid);
     hold(db, id, spot, start, start + stay);
     note({ db, ms }, id, 'guest', asks ? 'asked' : 'booked', tablesText(spot));
@@ -190,7 +205,7 @@ export function book(context: Context, input: Record<string, unknown>): Booking 
 
 export function findByLink(db: DatabaseSync, link: string): Booking {
   const one = /^[\w-]{32}$/.test(link) && load(db, 'link = ?', link)[0];
-  if (!one) throw new Refusal(404, 'not_found', "We can't find this booking. Please check the link.");
+  if (!one) throw new Refusal(404, 'not_found', "We can't find this booking. Please check the link.", { phone: settings.phone });
   return one;
 }
 function guestChange(context: Context, link: string, work: (one: Booking, moment: Moment) => void): Booking {
@@ -239,7 +254,7 @@ export const hostActions = {
   keep: (one, { db, ms, now, room }) => {
     if (stateOf(one, now) === 'kept') return { already: `${capital(tablesText(one.tables))} ${isAre(one.tables)} kept until ${timeOf(one.held_until)} already.` };
     must(why.keep(one, room));
-    const until = now + settings.late.keepMore;
+    const until = keptUntil(one, now);
     set(db, one.id, { held_until: until, kept: 1 });
     note({ db, ms }, one.id, 'host', 'keep', `until ${timeOf(until)}`);
     return `${capital(tablesText(one.tables))} ${isAre(one.tables)} kept until ${timeOf(until)}.`;
@@ -310,10 +325,11 @@ export const hostActions = {
     note({ db, ms }, one.id, 'host', 'move', `${tablesText(one.tables)} to ${tablesText(tables)}`);
     return `Moved from ${tablesText(one.tables)} to ${tablesText(tables)}.`;
   },
-  yes: (one, { db, ms, room }) => {
+  yes: (one, { db, ms, now, room }) => {
     if (one.status === 'booked' && one.people > settings.groups.atOnceUpTo) return { already: 'The answer was yes already.' };
-    must(why.answer(one, room));
-    set(db, one.id, { status: 'booked' });                 // its tables were pencilled in, so a yes is always possible (BK-1)
+    must(why.yes(one, room));
+    // Its tables were pencilled in, so a yes is always possible (BK-1). After a late yes they get their 15 minutes too, from now.
+    set(db, one.id, { status: 'booked', held_until: Math.max(one.held_until, holdFor(one, now, settings.late.heldFor)) });
     note({ db, ms }, one.id, 'host', 'yes', tablesText(one.tables));
     return `You said yes. ${capital(tablesText(one.tables))} ${isAre(one.tables)} theirs, and the answer is on their booking page.`;
   },

@@ -2,7 +2,7 @@
 import { get, keepFresh, post } from '../shared/api.js';
 import { $, find, html, tapped } from '../shared/html.js';
 import { dayName, people } from '../shared/words.js';
-import { icon, say, trouble, update } from './parts.js';
+import { callUs, icon, say, trouble, update } from './parts.js';
 import { tableWords, telling } from './telling.js';
 
 const address = `/api/bookings/${location.pathname.split('/')[2]}`, box = $('booking');
@@ -13,8 +13,8 @@ let away = '', refusal = '', sending = false, asked = 0, newest = 0;
 const when = one => `${dayName(one.day)}, ${one.time}, ${people(one.people)}`;
 const VIEWS = {
   booking: one => {
-    const { label, icon: picture, title, text, off } = telling(answer), waits = one.state === 'asked', comes = ['booked', 'due', 'late', 'kept', 'decide'].includes(one.state);
-    return html`<span class="chip is-${one.state}">${icon(picture)}${label}</span>
+    const { label, icon: picture, title, text, off } = telling(answer), waits = one.state === 'asked' && !one.timeOver, comes = ['booked', 'due', 'late', 'kept', 'decide'].includes(one.state) && !one.timeOver;
+    return html`<span class="chip is-${one.timeOver ? 'over' : one.state}">${icon(picture)}${label}</span>
       <h1 tabindex="-1">${title}</h1>
       ${off ? html`<p class="soft num">${when(one)}</p>` : html`<div><p class="when">${one.time}</p><p>${dayName(one.day)}, ${people(one.people)}</p></div>`}
       ${text && html`<p>${text}</p>`}
@@ -23,7 +23,7 @@ const VIEWS = {
       ${one.saysLate && comes && html`<p class="tell"><b>The restaurant knows: you're coming about ${one.saysLate.minutes} minutes late, at around ${one.saysLate.about}.</b> ${one.state === 'kept' ? 'We look forward to seeing you.' : "That doesn't guarantee your table. The restaurant decides."}</p>`}
       ${waits && html`<p class="tell ask"><b>Look at this page again.</b> The answer comes here, by itself.</p>`}
       ${(one.can.late || one.can.cancel || off) && html`<div class="stack">${one.can.late && html`<button type="button" id="late" data-view="late">${one.saysLate ? 'Change how late I am' : "I'm running late"}</button>`}
-        ${one.can.cancel && html`<button type="button" id="cancel" class="plain" data-view="cancel">${waits ? 'Take back my question' : 'Cancel booking'}</button>`}
+        ${one.can.cancel && !off && html`<button type="button" id="cancel" class="plain" data-view="cancel">${waits ? 'Take back my question' : 'Cancel booking'}</button>`}
         ${off && html`<a class="button main" href="/">Book another table</a>`}</div>`}`;
   },
   late: one => html`<h1 tabindex="-1">How late will you be?</h1>
@@ -36,7 +36,7 @@ const VIEWS = {
 };
 function show() {
   const one = answer.booking, { label, off, keep } = telling(answer);
-  if (view !== 'booking' && !one.can[view]) view = 'booking';        // it stopped being possible while they were thinking
+  if (view !== 'booking' && (off || !one.can[view])) view = 'booking';        // it stopped being possible while they were thinking
   const problem = refusal || (away && `${away} This is how it stood at ${answer.now.time}.`);
   update(box, html`${VIEWS[view](one)}${problem && html`<p class="tell stop">${problem}</p>`}`);
   update($('facts'), off ? html`` : html`<h2>Your booking</h2>
@@ -46,7 +46,7 @@ function show() {
 }
 function showWithout(error) {                              // nothing to show: a wrong link, or the very first answer didn't come
   $('keep').hidden = true;
-  update(box, error.status === 404 ? html`<h1 tabindex="-1">We don't know this link</h1><p>Perhaps a part of it got lost when it was copied. Please open the whole link once more, or call us.</p><a class="button main" href="/">Book a table</a>`
+  update(box, error.status === 404 ? html`<h1 tabindex="-1">We don't know this link</h1><p>Perhaps a part of it got lost when it was copied. Please open the whole link once more, or ${callUs(error.error.phone)}.</p><a class="button main" href="/">Book a table</a>`
     : html`<h1 tabindex="-1">We can't show your booking just now</h1><p class="tell stop">${trouble(error)} Your booking isn't lost, and we keep trying.</p><button type="button" id="retry" data-retry>Try again</button>`);
 }
 
