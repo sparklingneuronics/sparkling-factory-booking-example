@@ -1,6 +1,7 @@
 // The host's screen: what it draws from the real server's answers. The pieces are plain text here, no browser is needed.
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { busyEvening } from '../scripts/evening.ts';
 import { openApp, type App } from './app.ts';
 
@@ -20,7 +21,7 @@ const ACTIONS = { arrived: 'arrived', keep: 'keep', give: 'give', undo: 'undo', 
 // Opens every booking in turn and compares the buttons with what the server allows.
 async function onlyWhatsPossible(app: App) {
   const evening = await app.evening();
-  for (const one of [...evening.bookings, ...evening.questions]) {
+  for (const one of [...evening.bookings, ...evening.questions, ...evening.declined]) {
     const text = drawn(evening, { open: one.id }), article = text.split('<article').find((part: string) => part.includes(`data-key="b${one.id}"`));
     if (!article) { assert.ok(one.atDoor, one.name); continue; }
     const there = keysOf(`<article${article}`);
@@ -39,6 +40,7 @@ test('a booking shows the buttons that the server allows, and no others, the who
   await late.app.act(named(late.evening, 'Ivan').id, 'keep'); await onlyWhatsPossible(late.app);
   await late.app.act(id, 'give'); await onlyWhatsPossible(late.app);
   await late.app.act(id, 'here'); await onlyWhatsPossible(late.app);
+  await late.app.act(named(late.evening, 'Mateo').id, 'no'); await late.app.act(named(late.evening, 'Maya').id, 'left'); await onlyWhatsPossible(late.app);
 });
 test('near the end of the time they booked: the button names the real end, then the page says "time over" and offers only what is left', async t => {
   const app = await openApp(t, '12:00'), { id } = await app.book({ time: '17:30' }), eight = await app.book({ name: 'Mateo Silva', people: 8, time: '17:30' });
@@ -98,7 +100,7 @@ test('moving away from the window: the warning comes first, with the window tabl
   const app = await openApp(t, '12:00'), { id, tables } = await app.book({ wish: 'window' }), evening = await app.evening(), one = named(evening, 'Maya');
   assert.equal(one.windowPromise, 'kept');
   const inside = one.moveTo.find((spot: any) => spot.breaksPromise), text = drawn(evening, { open: id, move: inside.tables });
-  assert.match(text, /Maya Lindgren was promised the window[^]*Table \d isn&#39;t by the window\. Table \d is, and it&#39;s free\./); assert.match(text, /data-do="choose">Go back[^]*Move anyway/);
+  assert.match(text, /Maya Lindgren was promised the window[^]*Table \d isn&#39;t by the window\. Table \d is, and it&#39;s free\./); assert.match(text, /data-do="stay">Go back[^]*Move anyway/);
   assert.ok(!keysOf(text).some(key => /^(arrived|give|left)/.test(key)));
   const refused = await app.act(id, 'move', { tables: inside.tables }); assert.equal(refused.body.error.code, 'window_promise');
   await app.act(id, 'move', { tables: inside.tables, breakPromise: true });
@@ -159,4 +161,63 @@ test('past their time, but nobody waits, or who waits is too many for that table
   assert.ok((await app.seen(id)).pastPlanned); assert.deepEqual(needing(await app.evening()), []);
   await app.door(6); assert.ok(!needing(await app.evening()).includes('overdue'));
   await app.door(2, 'Two More'); assert.deepEqual(needing(await app.evening()), ['overdue']);
+});
+
+// SLIP-1: UNDO ON THE PAGE
+const undoOf = (text: string) => [...text.matchAll(/<button data-key="undo-top:(\d+)" data-do="undo" data-id="\1" data-what="(\w+)"/g)].map(match => `${match[2]}:${match[1]}`);
+test('after "Arrived", "They\'ve left" and "No" the message at the top has an Undo, and so has the booking, for as long as the server allows it', async t => {
+  const { app, evening } = await friday(t, '20:16'), [daniel, maya, mateo] = ['Daniel', 'Maya', 'Mateo'].map(name => named(evening, name));
+  for (const [one, action, text] of [[daniel, 'arrived', 'Undo &quot;Arrived&quot;'], [maya, 'left', 'Undo &quot;They&#39;ve left&quot;'], [mateo, 'no', 'Undo']] as const) {
+    const { done, evening: next } = (await app.act(one.id, action)).body, top = (of: any) => parts.news(of, { message: { name: one.name, text: done.message, undo: { id: one.id, what: action } }, lost: null }).text;
+    assert.deepEqual(undoOf(top(next)), [`${action}:${one.id}`]); assert.match(drawn(next, { open: one.id }), new RegExp(`data-key="undo:${one.id}" data-do="undo" data-id="${one.id}" data-what="${action}"[^>]*>${text}<`));
+    assert.ok(!top(next).includes('given away'));
+    const back = (await app.act(one.id, 'undo', { what: action })).body.evening; assert.deepEqual(undoOf(top(back)), [], 'nothing to take back any more');
+  }
+  await app.act(maya.id, 'left'); await app.act(await app.door(2), 'seat', { tables: [3] }); const taken = await app.evening(); assert.deepEqual(undoOf(parts.news(taken, { message: { name: '', text: '', undo: { id: maya.id, what: 'left' } }, lost: null }).text), []);
+  assert.deepEqual(undoOf(parts.news(evening, { message: null, lost: null }).text), [], 'who just sits there isn\'t a message');
+});
+test('a "No" keeps its place among the questions for its Undo, needs nothing, and then goes', async t => {
+  const { app, evening } = await friday(t, '20:16'), { id } = named(evening, 'Mateo'), link = await app.book({ people: 8, day: '2026-12-20', name: 'Later Eight' });
+  await app.act(id, 'no'); const after = await app.evening(), text = parts.needs(after, ui()).text; assert.deepEqual(needing(after), ['decide', 'decide', 'needed', 'asked']);
+  assert.match(text, new RegExp(`data-key="b${id}"[^]*Mateo Silva[^]*You said no</span>[^]*Later Eight`)); assert.ok(keysOf(text).includes(`undo:${id}`)); assert.ok(!keysOf(text).some(key => [`yes:${id}`, `no:${id}`].includes(key)));
+  for (const name of ['One', 'Two', 'Three', 'Four']) await app.book({ name, people: 4, day: '2026-12-19' }); await app.book({ name: 'Five', people: 5, day: '2026-12-19' }); await app.book({ name: 'Six', people: 5, day: '2026-12-19' });
+  assert.ok(!parts.needs(await app.evening(), ui()).text.includes('Mateo')); assert.ok(link);
+});
+
+// DOOR-1 AND THE CARDS
+test('a "late: decide" card names every party at the door that would fit', async t => {
+  const { app, evening } = await friday(t, '20:16'), { id } = named(evening, 'Ivan'); await app.door(5, 'Tomasz Nowak'); await app.door(2, 'Two More');
+  const card = parts.needs(await app.evening(), ui()).text.split('<article').find((part: string) => part.includes(`data-key="b${id}"`))!;
+  assert.match(card, /At the door, each of these would fit here: Priya Raman, 4 people; Tomasz Nowak, 5 people; Two More, 2 people\./); assert.match(parts.needs(evening, ui()).text, /Priya Raman, 4 people at the door, would fit here\./);
+});
+test('one free table, two parties that fit: only the first one\'s card offers it, the other reads why, and which is next; seating them there is still possible', async t => {
+  const app = await openApp(t, '20:16'); app.block([1, 2, 3, 4, 5, 6, 7, 8]); app.block([10], '17:30', '20:30'); const priya = await app.door(4), nora = await app.door(4, 'Nora Vance'), evening = await app.evening(), text = parts.needs(evening, ui()).text;
+  assert.deepEqual(parts.needsYou(evening).keys.map((one: any) => one.text).filter((words: string) => /at the door/.test(words)), ['Table 9 is free for Priya Raman, at the door.']);
+  const entry = text.split('<article').find((part: string) => part.includes(`data-key="d${nora}"`))!; assert.ok(text.indexOf(`data-key="d${priya}"`) < text.indexOf('Waiting at the door') && text.indexOf('Waiting at the door') < text.indexOf(`data-key="d${nora}"`));
+  assert.match(entry, /Table 9 is free, but Priya Raman has waited longer\. As planned, the next one is table 10 at 20:30\./); assert.match(entry, new RegExp(`<button class="" data-key="seat:${nora}:9"`));
+});
+
+// WHERE THE PAGE AND THE FOCUS STAY
+const still = await import(new URL('../web/host/still.js', import.meta.url).href).catch(() => ({}));
+// A page as a list of keys with their tops; `after` is the same page after the change.
+const page = (before: Record<string, number>, stays: string[]) => Object.entries(before).map(([key, top]) => ({ key, top, one: { key, isConnected: stays.includes(key) } }));
+const held = (seen: ReturnType<typeof page>, used: string[], open: string | null = null, find = (key: string): unknown => ({ key: `${key} elsewhere`, isConnected: true })) => { const got = still.anchor({ used: used.map(key => seen.find(one => one.key === key)!), seen, open, find, line: 140 }); return got && [got.now.key, got.top]; };
+test('a card that goes after an action isn\'t followed to where the booking is now: what stood above it stays, or the next one takes its place', () => {
+  const cards = { title: 175, b17: 226, b19: 501, n9: 743 };
+  assert.deepEqual(held(page(cards, ['title', 'b19', 'n9']), ['b17']), ['title', 175]); assert.deepEqual(held(page(cards, ['title', 'b17', 'n9']), ['b19']), ['b17', 226]);
+  assert.deepEqual(held(page({ b17: 150, b19: 425 }, ['b19']), ['b17']), ['b19', 150], 'nothing above it in sight: the next card takes its place');
+  assert.deepEqual(held(page({ b17: -80, b19: 195 }, ['b19']), ['b17']), ['b19', 140], 'but never behind the bar at the top');
+  const form = { key: 'adding', top: 240, one: { key: 'adding', isConnected: true, hidden: true } }, seen = page({ title: 175, b17: 600 }, ['title', 'b17']);
+  const got = still.anchor({ used: [form], seen, open: null, find: () => null, line: 140 }); assert.deepEqual([got.now.key, got.top], ['title', 175], 'the same for the form once it\'s closed');
+  assert.equal(held(page({ b17: 150 }, []), ['b17']), undefined, 'nothing is left: the page isn\'t scrolled');
+});
+test('what is in use and still there doesn\'t move; the opened booking is followed when it goes somewhere else by itself', () => {
+  const cards = { title: 175, b17: 226, b19: 501 };
+  assert.deepEqual(held(page(cards, ['title', 'b17', 'b19']), ['b19']), ['b19', 501]); assert.deepEqual(held(page(cards, ['title', 'b19']), []), ['title', 175]);
+  assert.deepEqual(held(page(cards, ['title', 'b17']), ['b19'], 'b19'), ['b19 elsewhere', 501]); assert.deepEqual(held(page(cards, ['title', 'b17']), ['b19'], 'b17'), ['b17', 226]);
+});
+test('the focus stays with its booking; when that has gone, it goes to the next one, else the one before, and never to a button that sends something', () => {
+  const list = (stays: string[]) => ['b17', 'b19', 'n9'].map(key => ({ key, isConnected: stays.includes(key) })), next = (stays: string[], had: string) => still.neighbour(list(stays), list(stays).findIndex(one => one.key === had))?.key;
+  assert.deepEqual([next(['b19', 'n9'], 'b17'), next(['b17', 'n9'], 'b19'), next(['b17', 'b19'], 'n9'), next(['b17'], 'b19'), next([], 'b17')], ['b19', 'n9', 'b19', 'b17', undefined]);
+  const read = (file: string) => readFileSync(new URL(`../web/host/${file}`, import.meta.url), 'utf8'); assert.ok([...read('parts.js').matchAll(/<article /g)].length > 5 && !/<article (?!tabindex="-1")/.test(read('parts.js')), 'each can have the focus');
 });

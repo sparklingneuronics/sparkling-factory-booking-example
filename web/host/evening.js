@@ -4,6 +4,7 @@ import { $, find, html, tapped } from '../shared/html.js';
 import { dayName } from '../shared/words.js';
 import { cancelledNews, findBooking, legend, list, needs, needsYou, news, room, sums } from './parts.js';
 import { patch } from './patch.js';
+import { anchor, neighbour } from './still.js';
 
 const ui = { open: null, move: null, others: null, finished: false, fresh: new Set() };
 let evening = null, lost = null, message = null;
@@ -27,22 +28,26 @@ const hand = { x: -1, y: -1, moved: 0, down: false };      // where the pointer 
 const movedAt = new WeakMap();                             // when a button came to where it is now
 const SETTLED = 500;                                       // ms: somebody who taps sooner was aiming at what stood there before
 
-// What's being typed, the booking under the pointer, the one in use or the open one stays where it is on the screen, whatever comes or goes above it.
+// The page stays where the host is: what's being typed, under the pointer, in use or open stays where it is on the screen, whatever comes or goes above it. What to hold is chosen in still.js.
 function holdStill(work) {
-  const body = $('list'), busy = performance.now() - hand.moved < 5000 || ui.open !== null || body.contains(document.activeElement);
+  const body = $('list'), busy = performance.now() - hand.moved < 5000 || ui.open !== null || body.contains(document.activeElement), line = Math.max(0, ...['top', 'news'].map(id => $(id).getBoundingClientRect().bottom)) + 8;
   const focused = /** @type {any} */ (document.activeElement), point = document.elementFromPoint(hand.x, hand.y), under = point?.closest('#list article, #adding'), button = under && point.closest('button[data-key]'), used = focused?.closest('#list article, #adding'), typing = focused?.matches('input') && used;
-  const inSight = [...body.querySelectorAll('article')].filter(one => { const { bottom } = one.getBoundingClientRect(); return bottom > $('top').getBoundingClientRect().bottom; });
-  /** @type {{ one: any, key: string, top: number }[]} */ const places = busy || scroller().scrollTop > 0 ? [typing, button, under, used, ui.open !== null && byKey(`b${ui.open}`), ...inSight].filter(Boolean).map((/** @type {any} */ one) => ({ one, key: one.dataset.key, top: one.getBoundingClientRect().top })) : [];
+  const place = (/** @type {any} */ one) => { const { top, bottom } = one.getBoundingClientRect(); return { one, key: one.dataset.key, top, inSight: bottom > line && top < innerHeight }; };
+  const places = (/** @type {any[]} */ list) => (busy || scroller().scrollTop > 0 ? list.filter(Boolean).map(place).filter(one => one.inSight) : []);
+  const inUse = places([typing, button, under, used, ui.open !== null && byKey(`b${ui.open}`)]), seen = places([...body.querySelectorAll('h2, article'), $('room')]), articles = [...body.querySelectorAll('article')];
   const before = new Map([...document.querySelectorAll('button')].map(one => [one, { marks: one.dataset.marks, top: one.getBoundingClientRect().top, left: one.getBoundingClientRect().left }]));
-  const focusKey = focused?.dataset?.key, focusOn = focused?.closest('article')?.dataset.key?.slice(1) ?? focusKey?.split(':')[1];
+  const focusKey = focused?.dataset?.key, home = focused?.closest('#list article');
   work();
-  if (focused && focused !== document.body && !focused.isConnected) (byKey(focusKey) ?? byKey(`open:${focusOn}`) ?? byKey(`d${focusOn}`)?.querySelector('button') ?? $('needs-title')).focus({ preventScroll: true });
-  for (const { one, key, top } of places) {
-    const now = one.isConnected ? one : byKey(key);
-    if (!now) continue;
-    const by = now.getBoundingClientRect().top - top;
+  const open = ui.open === null ? null : `b${ui.open}`;
+  const held = anchor({ used: inUse, seen, open, find: byKey, line });
+  if (held) {
+    const by = held.now.getBoundingClientRect().top - held.top;
     if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
-    break;
+  }
+  if (focused && focused !== document.body && !focused.isConnected) {       // never to a button that sends something and wasn't chosen: a second Enter would do that too
+    const now = home?.isConnected ? home : home && home.dataset.key === open ? byKey(open) : null, table = focusKey?.startsWith('to-') ? byKey(focusKey.slice(3)) : null;      // "Move here" in the room
+    const to = now ? find(`[data-key="${CSS.escape(focusKey ?? '')}"], [data-do="open"]`, now) ?? now : neighbour(articles, articles.indexOf(home)) ?? table ?? seen.find(({ one }) => one.matches('article') && one.isConnected)?.one ?? $('needs-title');
+    to.focus({ preventScroll: true });
   }
   for (const one of document.querySelectorAll('button')) {
     const was = before.get(one), is = one.getBoundingClientRect();
@@ -104,10 +109,12 @@ function take(next, byHost = false) {
   const { keys } = needsYou(next), news = known ? keys.filter(({ key }) => !known.has(key)) : [];
   known = new Set(keys.map(({ key }) => key));
   for (const { key } of news) { ui.fresh.add(key); setTimeout(() => { ui.fresh.delete(key); showSoon(); }, 60_000); }
-  if (news.length && !byHost && !message?.problem) { say('', news.map(({ text }) => text).join(' ')); message.calls = true; }
+  const calls = byHost ? '' : news.map(({ text }) => text).join(' ');
+  if (calls && message?.undo) aloud(calls);                // the Undo beside what was just done stays for its time; the new card pulses all the same
+  else if (calls && !message?.problem) { say('', calls); message.calls = true; }
   if (evening) {                                           // the notice at the top shows it; this is for who can't see it
     const gone = cancelledNews(next, away).filter(one => !evening.cancelled.some(({ mark }) => mark === one.mark));
-    if (gone.length) aloud(`${news.length && message?.calls ? `${message.text} ` : ''}${gone.map(one => `${one.name}, ${one.time}, has cancelled.`).join(' ')}`);
+    if (gone.length) aloud(`${calls && !message?.problem ? `${calls} ` : ''}${gone.map(one => `${one.name}, ${one.time}, has cancelled.`).join(' ')}`);
   }
   evening = next;
 }
@@ -158,7 +165,12 @@ async function act(button, action, id, input = {}) {
   sending.add(id); button.setAttribute('aria-busy', 'true');
   const { error } = await send(`/api/host/bookings/${id}/${action}`, input, name);
   sending.delete(id); button.removeAttribute('aria-busy');
-  if (!error) { if (ui.open === id) ui.open = ui.move = null; ui.others = null; if (action === 'give') message = null; }       // "given away" stands beside its Undo already
+  if (!error) {
+    if (ui.open === id) ui.open = null;
+    ui.move = ui.others = null;                            // whatever was done, choosing a table for somebody is over: perhaps it isn't needed any more
+    if (action === 'give') message = null;                 // "given away" stands beside its Undo already
+    if (['arrived', 'left', 'no'].includes(action)) message.undo = { id, what: action };
+  }
   else if (error.code === 'window_promise' && ui.open === id) ui.move = input.tables;
   show();
 }
@@ -171,7 +183,7 @@ const HERE = {
   open: id => open(ui.open === id ? null : id),
   show: id => { open(id); byKey(`open:${id}`)?.focus({ preventScroll: true }); },                                     // from the room to the list
   'move-next': id => { open(id, 'choose'); byKey('choices')?.querySelector('button')?.focus({ preventScroll: true }); },
-  choose: () => open(ui.open, 'choose'), stay: () => open(ui.open),
+  choose: () => open(ui.open, 'choose'), stay: () => { open(ui.open); byKey('choose')?.focus({ preventScroll: true }); },
   others: id => { ui.others = ui.others === id ? null : id; show(); },
   finished: () => { ui.finished = !ui.finished; show(); },
 };
@@ -183,6 +195,7 @@ document.addEventListener('click', event => {
   if (event.detail > 0 && performance.now() - (movedAt.get(button) ?? -Infinity) < SETTLED) return;                  // this button has only just come under the finger
   if (what === 'away') return putAway(button.dataset.marks.split(','));
   const spot = tables && { tables: tables.split(',').map(Number) };
+  if (what === 'undo') return act(button, what, Number(id), { what: button.dataset.what });
   if (what !== 'move') return act(button, what, Number(id), spot || {});
   const one = findBooking(evening, ui.open), choice = one?.moveTo.find(other => String(other.tables) === tables);
   if (choice?.breaksPromise && !anyway) open(ui.open, spot.tables);                                                   // the warning; the server asks for it too

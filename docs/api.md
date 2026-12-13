@@ -73,7 +73,7 @@ The server works out `state` each time it's asked. Both sides use the same words
 | `left` | they've left |
 | `given` | the table was given away |
 | `cancelled` | by the guest |
-| `declined` | the host said no to a group of 8 |
+| `declined` | the host said no to a group of 8. With the host's Undo it's `asked` again |
 | `over` | nobody came or answered, and that evening is past |
 
 `timeOver` is true when the time they booked is over, and nobody came (`decide`) or nobody answered (`asked`). They have no table any more, and others may have it already. The host can only close the booking: `give`, or `no` for a group of 8.
@@ -203,10 +203,10 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
     { "id": 9, "kind": "guest", "state": "seated", "name": "Hugo Lindqvist", "people": 2, "time": "18:00", "tables": [2], "until": "19:30", "cameAt": "18:04",
       "can": { "left": true }, "pastPlanned": true, "next": { "id": 14, "time": "20:30", "near": true } }
   ],
-  "questions": [],
+  "questions": [], "declined": [],
   "door": [
     { "id": 21, "name": "Priya Raman", "people": 4, "since": "20:05", "bookedFor": null, "phone": "", "note": "",
-      "fits": [], "nextFree": { "time": "20:30", "tables": [10], "text": "table 10" }, "can": { "seat": false, "undo": false } }
+      "fits": [], "nextFree": { "time": "20:30", "tables": [10], "text": "table 10" }, "behind": null, "can": { "seat": false, "undo": false } }
   ],
   "cancelled": [{ "id": 15, "name": "Lucas Fontaine", "people": 2, "time": "21:30", "tables": [3], "freed": "table 3", "mark": "15-1766081520000" }]
 }
@@ -220,6 +220,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `bookings`: tonight's, by time: `asked`, `booked`, `due`, `late`, `kept`, `decide`, `seated`, `left`, `given`. Cancelled and declined ones aren't there.
 - `cancelled`: who cancelled for tonight, or took back a question for tonight, the latest first. They stay there for the evening. `freed` is the table that became free for the booked time (who sits there longer than planned may still be there), `null` if their time was over already; somebody else may have it by now. `mark` is different for every cancellation: the browser remembers by it which notices the host has put away, the server doesn't know.
 - `questions`: groups of 8 that wait for an answer, **tonight's and other days'** (look at `day`), with the same fields. Tonight's are in `bookings` too.
+- `declined`: groups of 8 that got a "no" this evening, for tonight or another day, with the same fields, only for as long as the "no" can be taken back. They're nowhere else.
 
 **A booking**
 - `kind`: `"door"` for people who came without booking: no phone, no note. `time` is then when they sat down.
@@ -227,16 +228,17 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `keepUntil`: how long `keep` would hold the table if it were tapped now: 10 minutes, or less when their booked time ends sooner. `null` when it isn't possible.
 - `tables`, `from`, `until`: what they have, or had last when `left` or `given`. `until` is the planned end.
 - `windowPromise`: `"kept"`, `"broken"` (moved away), or `null` (nothing was promised).
-- `can`: which of the actions below are possible now. `answer` stands for `yes` and `no`; with `timeOver` only `no` is left, and `can.yes` is false.
+- `can`: which of the actions below are possible now. `answer` stands for `yes` and `no`; with `timeOver` only `no` is left, and `can.yes` is false. `undo` is about how it stands now: see "Taking back" below.
 - `moveTo`: the tables free for their whole time, the smallest first: `{ "tables": [9], "text": "table 9", "seats": 6, "byWindow": false, "freeUntil": null, "breaksPromise": true }`. `freeUntil: null`: for the rest of the evening. `breaksPromise`: this one needs the host's "Move anyway".
 - `pastPlanned`: they still sit there after the planned end. `next.near`: the next party comes within 15 minutes, or should sit there already: warn the host.
 - `stillTakenBy`: `{ "id": 9 }` when this party comes within 15 minutes, or is here, and somebody still sits at their table. Offer "They've left" on that one, or move this one.
-- `wouldFit`: with `decide` or `pastPlanned`, the people at the door who would fit here and nowhere else now.
+- `wouldFit`: with `decide` or `pastPlanned`, all the people at the door who would fit here and are offered no other table now, the longest waiting first.
 - `atDoor`: their table was given away, and they're on the list at the door.
 
-**At the door**
-- `fits`: the tables free for their whole time from now, the smallest first, as in `moveTo` without `breaksPromise`. The first is the one to offer.
-- `nextFree`: when nothing fits now, the next table and its time, as planned; `null` if nobody can say.
+**At the door**, the longest waiting first. Whoever has waited longest is named a table first, and no table is named to two parties for the same time (DOOR-1). It's only advice: the host may seat anybody at whatever `fits`.
+- `fits`: the tables free for their whole time from now, as in `moveTo` without `breaksPromise`. The first is the one to offer, the others follow by size.
+- `behind`: `null`, or the id of somebody who has waited longer and is named the table that would fit. Then offer them `nextFree`, and say why; seating them now is still possible.
+- `nextFree`: when they're offered nothing now, the next table and its time, as planned; `null` if nobody can say.
 - `bookedFor`: `"20:00"` for guests whose table was given away, who came after all. They're in `bookings` too, as `given`.
 
 ## What the host does
@@ -254,7 +256,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 | `arrived` | `{}` | they sit at their table, from 15 minutes before the booked time. `until` stays as they were told | `too_early`, `table_taken` (somebody still sits there), `time_over`, `not_possible` |
 | `keep` | `{}` | keeps the table 10 more minutes from now, but not beyond `until`. Only with `decide` | `still_held`, `time_over`, `not_possible` |
 | `give` | `{}` | gives the table away; it's free at once. Only with `decide` | `still_held`, `not_possible` |
-| `undo` | `{}` | takes "Give away" back: the same table, time, keep and lateness. Until somebody else has the table | `table_taken`, `time_over`, `not_possible` |
+| `undo` | `{ "what": "left" }` | takes back the one thing that `what` names, see below. `{}` means `give` | `table_taken`, `time_over`, `not_possible` |
 | `here` | `{}` | "They're here now", after `given`: puts them on the list at the door, with `fits` | `not_possible` |
 | `seat` | `{ "tables": [10] }` or `{}` | people at the door sit down, for their whole time from now. Send the table that the button named; with `{}` it's the smallest free one | `table_taken` with `fits`: `[[9], [10]]`; `not_possible` |
 | `remove` | `{}` | takes people off the list at the door | `not_possible` |
@@ -262,6 +264,17 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 | `move` | `{ "tables": [8] }` | another table, for the same time. Not for people who already sit | `window_promise` with `windowTables`: `[[2], [3]]`; `table_taken` and `wrong_size` with `moveTo`: `[[9], [10]]`; `time_over`, `not_possible` |
 | `move` | `{ "tables": [8], "breakPromise": true }` | the same after the host has said "Move anyway" | |
 | `yes`, `no` | `{}` | the answer to a group of 8, on any day. After a yes the table is held for at least 15 minutes from then, within the booked time | `answered`, `not_possible`; `yes` also `time_over` |
+
+**Taking back** (UNDO-1, SLIP-1). Everything is then as it was before: the same table, times, keep and lateness. `can.undo` says whether it's possible now; which `what` to send follows from the `state`. A second tap never takes back the step before it too.
+
+| `state` | `what` | Back to | Until |
+|---|---|---|---|
+| `given` | `give` | what it was: `decide` | somebody else has the table, or their time is over |
+| `seated` | `arrived` | what it was: `booked`, `due`, `late`, `kept` or `decide` | they've left. Not for people seated from the door |
+| `left` | `left` | `seated`, until the same time | somebody sits there, or has the table for a part of their time. Who has it only after their planned end doesn't count, the host is warned as before |
+| `declined` | `no` | `asked`, with the tables pencilled in | one of the tables is taken, or their time is over |
+
+`yes` can't be taken back: it's a promise to guests. After 05:00 nothing of the evening before can be, also not a "no" for a later day.
 
 `not_possible` has the booking's `state`. An unknown id or action: 404.
 

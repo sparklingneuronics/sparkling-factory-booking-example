@@ -1,8 +1,8 @@
 // What the screens get to see. The guest's view holds one booking and nothing about anybody else; the host's view holds the evening.
-import { settings, stayFor } from './settings.ts';
-import { Room, tablesText, type Spot } from './room.ts';
-import { checkPeople, closeOldEvenings, freeTimes, keptUntil, load, movesFor, promisedWindow, stateOf, timeOver, why, type Booking, type Context } from './rules.ts';
-import { dayOf, eveningEnd, eveningOf, minuteOf, timeOf, weekday, type Minute } from './time.ts';
+import { settings } from './settings.ts';
+import { Room, same, tablesText, type Spot } from './room.ts';
+import { checkPeople, closeOldEvenings, freeTimes, keptUntil, load, movesFor, promisedWindow, stateOf, timeOver, waitingAtDoor, why, type Booking, type Context } from './rules.ts';
+import { dayOf, eveningOf, minuteOf, timeOf, weekday, type Minute } from './time.ts';
 
 function look({ db, clock }: Context) {
   const ms = clock.ms(), now = minuteOf(ms);
@@ -47,8 +47,10 @@ export function eveningView(context: Context) {
   const cancelled = load(db, "evening = ? AND status = 'cancelled'", evening).map(one => ({ one, ms: (db.prepare("SELECT at_ms FROM history WHERE booking_id = ? AND what = 'cancelled'").get(one.id) as { at_ms: number }).at_ms })).sort((a, b) => b.ms - a.ms)
     .map(({ one, ms }) => ({ id: one.id, name: one.name, people: one.people, time: timeOf(one.start_min), tables: one.tables, freed: minuteOf(ms) < one.until ? tablesText(one.tables) : null, mark: `${one.id}-${ms}` }));
   const questions = load(db, "status = 'asked' AND evening >= ?", evening);
-  const atDoor = load(db, "evening = ? AND (status = 'waiting' OR (status = 'given' AND door_since IS NOT NULL))", evening).sort((a, b) => a.door_since! - b.door_since! || a.id - b.id);
-  const fitsFor = new Map(atDoor.map(one => [one.id, room.choicesNow(one.people)]));
+  const declined = load(db, "status = 'declined' AND evening >= ?", evening).filter(one => !why.undo(one, room));        // only for their Undo
+  const atDoor = waitingAtDoor(db, evening), advice = room.adviseDoor(atDoor);
+  // Who at the door is offered nothing now, and would fit if this party weren't there.
+  const wouldFit = (one: Booking) => atDoor.filter(who => { const { fits, offered } = advice.get(who.id)!; return !offered && room.choicesNow(who.people, one.id).some(spot => !fits.some(other => same(other, spot))); }).map(who => who.id);
 
   const spotView = (spot: Spot, from = now, except?: number) => {
     const next = room.nextAt(spot, from, except);
@@ -72,23 +74,15 @@ export function eveningView(context: Context) {
       pastPlanned: seated && now >= one.until,
       next: next ? { id: next.booking, time: timeOf(next.from), near: next.from - now <= settings.host.nextIsNear } : null,
       stillTakenBy: sitting ? { id: sitting.booking } : null,
-      wouldFit: state === 'decide' || (seated && now >= one.until) ? atDoor.filter(who => !fitsFor.get(who.id)!.length && room.choicesNow(who.people, one.id).length).map(who => who.id) : [],
+      wouldFit: state === 'decide' || (seated && now >= one.until) ? wouldFit(one) : [],
     };
   };
   const doorView = (one: Booking) => {
-    const fits = fitsFor.get(one.id)!, booked = one.kind === 'guest';
+    const { fits, next, behind } = advice.get(one.id)!, booked = one.kind === 'guest';
     return {
       id: one.id, name: one.name, people: one.people, since: timeOf(one.door_since!), bookedFor: booked ? timeOf(one.start_min) : null, phone: one.phone, note: one.note,
-      fits: fits.map(spot => spotView(spot)), nextFree: fits.length ? null : nextFree(one.people), can: { seat: fits.length > 0, undo: !why.undo(one, room) },
+      fits: fits.map(spot => spotView(spot)), nextFree: next && { time: timeOf(next.time), tables: next.spot, text: tablesText(next.spot) }, behind, can: { seat: fits.length > 0, undo: !why.undo(one, room) },
     };
-  };
-  // When nothing is free now: the first planned end after which something fits. Those who stay longer than planned don't count, nobody knows when they leave.
-  const nextFree = (people: number) => {
-    for (const time of [...new Set(room.holds.map(hold => hold.until))].filter(time => time > now && time < eveningEnd(evening)).sort((a, b) => a - b)) {
-      const spot = room.choices(people, 'any', time, time + stayFor(people))[0];
-      if (spot) return { time: timeOf(time), tables: spot, text: tablesText(spot) };
-    }
-    return null;
   };
 
   // Whose booked time is over without coming isn't expected any more, but stays `late` until the host has closed the booking.
@@ -100,6 +94,6 @@ export function eveningView(context: Context) {
     limits: { people: settings.groups.most, name: settings.lengths.name }, keepMinutes: settings.late.keepMore,
     tables: [...room.tables.values()].map(table => ({ ...table, sitting: room.whoSitsAt([table.id])?.booking ?? null, next: room.nextAt([table.id], now)?.booking ?? null })),
     joins: room.joins,
-    bookings: tonight.map(bookingView), questions: questions.map(bookingView), door: atDoor.map(doorView), cancelled,
+    bookings: tonight.map(bookingView), questions: questions.map(bookingView), declined: declined.map(bookingView), door: atDoor.map(doorView), cancelled,
   };
 }

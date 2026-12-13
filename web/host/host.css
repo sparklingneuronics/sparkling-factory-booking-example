@@ -48,7 +48,7 @@
 .need.is-decide-line { border-left-color: var(--stop); }
 .need.is-late-line { border-left-color: var(--late-line); }
 .need.is-asked-line { border-left-color: var(--ask); }
-.need.is-given-line { border-left-color: var(--soft); }
+.need:is(.is-given-line, .is-declined-line) { border-left-color: var(--soft); }
 .need.is-decide-line, .fresh { animation: call 2.4s ease-in-out infinite; }
 @keyframes call { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--stop) 35%, #0000); } }
 @media (prefers-reduced-motion: reduce) { .need, .fresh { animation: none !important; } .fresh { box-shadow: 0 0 0 3px color-mix(in srgb, var(--stop) 45%, #0000); } }

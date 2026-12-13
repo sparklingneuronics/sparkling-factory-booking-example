@@ -7,11 +7,14 @@ export type Spot = number[];
 export type Wish = 'window' | 'any';
 export type Hold = { booking: number; table: number; from: Minute; planned: Minute; until: Minute; sitting: boolean };
 
+// What the host is told about one party at the door: `fits` is free for them now, the table to offer first. `next` is named for later. `behind` is who has waited longer, and is named what fits.
+export type Advice = { fits: Spot[]; offered: boolean; next: { spot: Spot; time: Minute } | null; behind: number | null };
+
 export class Room {
   readonly tables = new Map<number, { id: number; seats: number; byWindow: boolean }>();
   readonly joins: [number, number][];
   readonly spots: Spot[];
-  readonly holds: Hold[];
+  holds: Hold[];
   readonly now: Minute;
 
   constructor(db: DatabaseSync, now: Minute) {
@@ -52,6 +55,21 @@ export class Room {
   }
   // For people who are here now: free for their whole time, from this minute.
   choicesNow(people: number, except?: number) { return this.choices(people, 'any', this.now, this.now + stayFor(people), except); }
+
+  // DOOR-1: whoever has waited longest is named a table first, and no table is named twice for the same time. Only advice: the host may seat anybody at whatever `fits`.
+  adviseDoor(waiting: { id: number; people: number }[]): Map<number, Advice> {
+    const named: Hold[] = [], told = Object.assign(Object.create(Room.prototype) as Room, this), end = eveningEnd(eveningOf(this.now));
+    return new Map(waiting.map(({ id, people }) => {
+      const stay = stayFor(people), fits = this.choicesNow(people);
+      told.holds = [...this.holds, ...named];
+      // Now, or else the first planned end after which something fits. Those who stay longer than planned don't count, nobody knows when they leave.
+      const times = [this.now, ...new Set(told.holds.map(hold => hold.until).filter(time => time > this.now && time < end).sort((a, b) => a - b))];
+      const next = times.values().map(time => ({ time, spot: told.choices(people, 'any', time, time + stay)[0]! })).find(one => one.spot) ?? null, offered = next?.time === this.now;
+      const behind = fits.length && !offered ? named.find(hold => fits[0]!.includes(hold.table) && hold.from < this.now + stay && hold.until > this.now)!.booking : null;
+      if (next) for (const table of next.spot) named.push({ booking: id, table, from: next.time, planned: next.time + stay, until: next.time + stay, sitting: false });
+      return [id, { fits: offered ? [next!.spot, ...fits.filter(spot => !same(spot, next!.spot))] : fits, offered, next: offered ? null : next, behind }];
+    }));
+  }
 
   whoSitsAt(spot: Spot, except?: number): Hold | undefined { return this.holds.find(hold => hold.sitting && hold.booking !== except && spot.includes(hold.table)); }
   // The next party that has one of these tables and isn't sitting there, this evening.

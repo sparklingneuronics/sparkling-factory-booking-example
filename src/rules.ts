@@ -14,12 +14,13 @@ export type State = Status | 'due' | 'late' | 'kept' | 'decide' | 'over';
 export type Booking = {
   id: number; kind: 'guest' | 'door'; status: Status; link: string | null; request_id: string; attempt: number; name: string; phone: string; note: string; people: number; wish: Wish;
   evening: string; start_min: Minute; held_until: Minute; kept: 0 | 1; says_late: number | null; moved: 0 | 1; door_since: Minute | null; came_min: Minute | null; left_min: Minute | null;
+  no_ms: number | null;                                  // when the host said no to a group of 8 that stands declined
   tables: Spot; from: Minute; until: Minute;             // the table it has, or had last; people still waiting at the door have []
 };
 
 // READING
 export function load(db: DatabaseSync, where: string, ...values: (string | number)[]): Booking[] {
-  const rows = db.prepare(`SELECT * FROM bookings WHERE ${where} ORDER BY start_min, id`).all(...values) as unknown as Booking[];
+  const rows = db.prepare(`SELECT *, CASE status WHEN 'declined' THEN (SELECT max(at_ms) FROM history WHERE booking_id = bookings.id AND what = 'no') END AS no_ms FROM bookings WHERE ${where} ORDER BY start_min, id`).all(...values) as unknown as Booking[];
   const holds = db.prepare(`SELECT booking_id, table_id, from_min, until_min FROM holds WHERE booking_id IN (SELECT id FROM bookings WHERE ${where}) ORDER BY table_id`).all(...values) as
     { booking_id: number; table_id: number; from_min: number; until_min: number }[];
   return rows.map(row => {
@@ -27,6 +28,9 @@ export function load(db: DatabaseSync, where: string, ...values: (string | numbe
     return { ...row, tables: mine.map(hold => hold.table_id), from: mine[0]?.from_min ?? row.start_min, until: mine[0]?.until_min ?? row.start_min };
   });
 }
+// Who waits at the door this evening, the longest first: people who came without booking, and guests whose table was given away.
+export const waitingAtDoor = (db: DatabaseSync, evening: string) =>
+  load(db, "evening = ? AND (status = 'waiting' OR (status = 'given' AND door_since IS NOT NULL))", evening).sort((a, b) => a.door_since! - b.door_since! || a.id - b.id);
 const byId = (db: DatabaseSync, id: number) => load(db, 'id = ?', id)[0]!;
 
 // Where a booking stands now (LATE-1). Time alone never changes what's stored: the app never gives a table away by itself.
@@ -46,6 +50,9 @@ export const keptUntil = (one: Booking, now: Minute) => holdFor(one, now, settin
 
 // What stands in the way of an action now: null if it's possible. The screens' `can` and the actions themselves both ask here.
 type Why = (one: Booking, room: Room) => Refusal | null;
+// What Undo can take back (UNDO-1, SLIP-1): how the booking stands after it, and how it stood before.
+const UNDOES = { give: ['given', 'booked'], arrived: ['seated', 'booked'], left: ['left', 'seated'], no: ['declined', 'asked'] } as const satisfies Record<string, readonly [Status, Status]>;
+type Undoes = keyof typeof UNDOES;
 const is = (one: Booking, room: Room, ...states: State[]) => states.includes(stateOf(one, room.now));
 function wrongMoment(one: Booking, room: Room): Refusal {
   const state = stateOf(one, room.now), words: Partial<Record<State, string>> = {
@@ -66,10 +73,15 @@ export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' 
   keep: (one, room) => (is(one, room, 'decide') ? (timeOver(one, room.now) ? no('time_over', `They booked this table until ${timeOf(one.until)}, so it can't be kept any longer. "Give away" closes the booking.`) : null) : is(one, room, 'booked', 'due', 'late') ? no('still_held', `This table is held until ${timeOf(one.held_until)} anyway.`) : wrongMoment(one, room)),
   give: (one, room) => (is(one, room, 'decide') ? null
     : is(one, room, 'booked', 'due', 'late', 'kept') ? no('still_held', `The guests were told that this table is held until ${timeOf(one.held_until)}.`) : wrongMoment(one, room)),
-  undo: (one, room) => {                                   // UNDO-1
-    if (one.status !== 'given') return wrongMoment(one, room);
-    if (room.now >= one.until) return no('time_over', 'The time for this table is over.');
-    return room.isStillOurs(one.tables, one.from, one.until, one.id) ? null : no('table_taken', `Somebody else has ${tablesText(one.tables)} now.`);
+  undo: (one, room) => {                                   // UNDO-1, SLIP-1: the newest of the four things in UNDOES
+    const done = Object.values(UNDOES).some(([after]) => after === one.status), tonight = eveningOf(room.now);
+    if (!done) return wrongMoment(one, room);
+    // People from the door sit down with "Seat at ...", so there's no "Arrived" to take back. Everybody else who sits there can go back to how it was: their table is still theirs.
+    if (one.status === 'seated') return one.kind === 'guest' && one.door_since === null ? null : no('not_possible', 'They were seated from the door, so there\'s no "Arrived" to take back.', { state: 'seated' });
+    if ((one.no_ms === null ? one.evening : eveningOf(minuteOf(one.no_ms))) < tonight) return no('time_over', "That evening is over, so this can't be taken back any more.");
+    if (one.status !== 'left' && room.now >= one.until) return no('time_over', 'The time for this table is over.');
+    // The same two things that the data file itself refuses: somebody has the table for a part of their time, or sits there now. Whoever comes only after their planned end doesn't count: as before the slip, the host is warned.
+    return room.isStillOurs(one.tables, one.from, one.until, one.id) && !(one.status === 'left' && room.whoSitsAt(one.tables, one.id)) ? null : no('table_taken', `Somebody else has ${tablesText(one.tables)} now.`);
   },
   here: (one, room) => (one.status === 'given' && one.evening === eveningOf(room.now) ? null : no('not_possible', 'This is for guests whose table was given away this evening.', { state: stateOf(one, room.now) })),
   left: (one, room) => (one.status === 'seated' ? null : wrongMoment(one, room)),
@@ -258,7 +270,7 @@ export type Done = { id: number; already: boolean; message: string };
 type Act = (one: Booking, moment: Moment, input: Record<string, unknown>) => string | { already: string };
 
 const isAre = (spot: Spot) => (spot.length > 1 ? 'are' : 'is');
-const wasUndone = (db: DatabaseSync, id: number) => (db.prepare("SELECT what FROM history WHERE booking_id = ? AND who = 'host' ORDER BY id DESC LIMIT 1").get(id) as { what: string } | undefined)?.what === 'undo';
+const lastByHost = (db: DatabaseSync, id: number) => (db.prepare("SELECT what FROM history WHERE booking_id = ? AND who = 'host' ORDER BY id DESC LIMIT 1").get(id) as { what: string } | undefined)?.what;
 
 export const hostActions = {
   arrived: (one, { db, ms, now, room }) => {
@@ -286,21 +298,27 @@ export const hostActions = {
     note({ db, ms }, one.id, 'host', 'give', tablesText(one.tables));
     return `${text}.`;
   },
-  undo: (one, { db, ms, room }) => {
-    if (one.status === 'booked' && wasUndone(db, one.id)) return { already: `They have ${tablesText(one.tables)} again already.` };
+  undo: (one, { db, ms, room }, { what = 'give' }) => {    // `what` names the step, so that a second tap never takes back the one before it too
+    check({ what: (typeof what !== 'string' || !Object.hasOwn(UNDOES, what)) && `what must be one of ${Object.keys(UNDOES).join(', ')}.` });
+    const step = what as Undoes, [after, before] = UNDOES[step], spot = tablesText(one.tables), word = step === 'give' ? 'undo' : `undo ${step}`;
+    if (one.status === before && lastByHost(db, one.id) === word) return { already: { give: `They have ${spot} again already.`, arrived: 'That was taken back already.', left: `They sit at ${spot} again already.`, no: 'The question is open again already.' }[step] };
+    if (one.status !== after) throw wrongMoment(one, room);
     must(why.undo(one, room));
-    set(db, one.id, { status: 'booked', door_since: null });
-    db.prepare('UPDATE holds SET active = 1 WHERE booking_id = ?').run(one.id);
-    note({ db, ms }, one.id, 'host', 'undo', tablesText(one.tables));
-    return `They have ${tablesText(one.tables)} again, as before.`;
+    // Each slip has changed only this, so everything is as it was. The holds' own guard in the data file has the last word.
+    set(db, one.id, { status: before, ...{ give: { door_since: null }, arrived: { came_min: null }, left: { left_min: null }, no: {} }[step] });
+    if (step === 'arrived') db.prepare('UPDATE holds SET sitting = 0, from_min = ? WHERE booking_id = ?').run(one.start_min, one.id);
+    else db.prepare('UPDATE holds SET active = 1, sitting = ? WHERE booking_id = ?').run(Number(step === 'left'), one.id);
+    note({ db, ms }, one.id, 'host', word, spot);
+    return { give: `They have ${spot} again, as before.`, arrived: "Taken back: they haven't arrived yet.", left: `They sit at ${spot} again, as before.`, no: `The question is open again, with ${spot} pencilled in. Their booking page says that they're waiting.` }[step];
   },
   here: (one, { db, ms, now, room }) => {
     if (one.status === 'given' && one.door_since !== null) return { already: "They're on the list at the door already." };
     must(why.here(one, room));
     set(db, one.id, { door_since: now });
     note({ db, ms }, one.id, 'host', 'here');
-    const spot = room.choicesNow(one.people)[0];
-    return spot ? `${capital(tablesText(spot))} ${isAre(spot)} free for them.` : "No table is free for them now. They're on the list at the door.";
+    const { fits: [spot], offered } = room.adviseDoor(waitingAtDoor(db, one.evening)).get(one.id)!;
+    return !spot ? "No table is free for them now. They're on the list at the door."
+      : offered ? `${capital(tablesText(spot))} ${isAre(spot)} free for them.` : `${capital(tablesText(spot))} ${isAre(spot)} free, but somebody at the door has waited longer. They're on the list now.`;
   },
   seat: (one, { db, ms, now, room }, { tables }) => {
     if (one.status === 'seated') return { already: `They already sit at ${tablesText(one.tables)}.` };
