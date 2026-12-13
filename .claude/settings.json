@@ -1,0 +1,47 @@
+{
+  "enabledPlugins": {
+    "sparkling-factory@sparkling-factory": true
+  },
+  "permissions": {
+    "ask": [
+      "Bash(git merge *)",
+      "Bash(git -* merge)",
+      "Bash(git -* merge *)",
+      "Bash(git push *)",
+      "Bash(git -* push)",
+      "Bash(git -* push *)"
+    ],
+    "deny": [
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git -* push *--force*)",
+      "Bash(git -* push -f*)",
+      "Bash(git -* push * -f*)",
+      "Bash(git -* push * +*)",
+      "Bash(git reset --hard*)",
+      "Bash(git -* reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git -* clean*)",
+      "Bash(git stash)",
+      "Bash(git stash -*)",
+      "Bash(git stash push*)",
+      "Bash(git stash save*)",
+      "Bash(git stash pop*)",
+      "Bash(git stash apply*)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git -* stash)",
+      "Bash(git -* stash -*)",
+      "Bash(git -* stash push*)",
+      "Bash(git -* stash save*)",
+      "Bash(git -* stash pop*)",
+      "Bash(git -* stash apply*)",
+      "Bash(git -* stash drop*)",
+      "Bash(git -* stash clear*)",
+      "Bash(pkill *)",
+      "Bash(killall *)"
+    ]
+  }
+}
