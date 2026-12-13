@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Sign in · The Restaurant</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/shared/look.css">
+  <link rel="stylesheet" href="/host/host.css">
+  <script type="module" src="/host/sign-in.js"></script>
+</head>
+<body class="host sign-in">
+  <main class="page">
+    <form class="box" id="form" method="post" novalidate>
+      <div><p class="soft">The Restaurant</p><h1>The host's evening</h1></div>
+      <input name="username" value="host" autocomplete="username" hidden>
+      <label>Password<input name="password" id="password" type="password" autocomplete="current-password" aria-describedby="problem" autofocus required></label>
+      <p class="tell stop" id="problem" role="alert" hidden></p>
+      <button class="main" id="go">Sign in</button>
+      <p class="soft">For the restaurant only. <a href="/">Book a table</a></p>
+    </form>
+  </main>
+</body>
+</html>

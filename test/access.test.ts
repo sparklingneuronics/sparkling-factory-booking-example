@@ -85,7 +85,7 @@ test('broken requests get a short answer that repeats nothing', async t => {
   for (const body of ['{"name":"Maya Lindgren', '[]', '"Maya"', 'null', '5']) { const reply = await post(body); assert.deepEqual([reply.status, reply.body.error.code, reply.text.includes('Maya')], [400, 'bad_json', false]); }
   assert.equal((await post('')).status, 400);
   assert.equal((await post(JSON.stringify({ note: 'x'.repeat(20_000) }))).status, 413);
-  assert.equal((await app.send('GET', '/api/nothing')).status, 404); assert.equal((await app.send('DELETE', '/api/bookings')).status, 415); assert.equal((await app.send('DELETE', '/api/bookings', {})).status, 404);
+  assert.equal((await app.send('GET', '/api/nothing')).status, 404); assert.equal((await app.send('POST', '/api/bookings')).status, 415); assert.equal((await app.send('DELETE', '/api/bookings', {})).status, 404);
 });
 test('nothing personal in the log or in the answer when something breaks', async t => {
   const app = await openApp(t), { link } = await app.book({ name: 'Maya Lindgren', note: 'No nuts' });

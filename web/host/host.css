@@ -1,0 +1,13 @@
+/* Only for the host's pages. What the guest's pages use too is in /shared/look.css. */
+.host > header { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 20px; align-items: center; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+.host .brand { font: 600 19px/1.2 var(--title); }
+.host .brand small { display: block; font: 14px var(--font); margin-top: 3px; }
+.clock { font: 600 30px/1 var(--title); font-variant-numeric: lining-nums tabular-nums; }
+.host .page { gap: 18px; padding: 18px 24px; }
+.practice { padding: 8px 24px; background: var(--late-bg); color: var(--late); border-bottom: 2px solid var(--late-line); font-weight: 600; }
+.tonight { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tonight :is(th, td) { padding: 9px 12px 9px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.tonight th { color: var(--soft); font-weight: 500; font-size: 13px; border-top: 0; }
+
+.sign-in .page { min-height: 100dvh; place-content: center; grid-template-columns: minmax(0, 380px); }
+.sign-in .box { padding: 28px 24px; }

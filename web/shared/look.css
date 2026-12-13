@@ -1,0 +1,82 @@
+/* THE APP'S LOOK, shared by the guest's and the host's pages: colours, type, corners, and the parts both use. Taken from the chosen mock.
+   What only one side needs belongs in web/guest/guest.css or web/host/host.css. Light or dark follows the device. */
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --title: "Iowan Old Style", ui-serif, "Palatino Linotype", Palatino, Georgia, serif;
+  --r: 12px; --r-small: 8px;
+  --page: #eeeeea; --card: #fff; --raised: #f6f6f3; --ink: #1c2320; --soft: #5a635e; --line: #d5d8d2;
+  --accent: #1f5145; --on-accent: #fff; --accent-bg: #e1ece7; --sit: #1f5145; --on-sit: #fff;
+  --late: #7a4b00; --late-bg: #ffe3a8; --late-line: #d99a1c;
+  --stop: #b02a1c; --on-stop: #fff; --stop-bg: #fde7e3;
+  --ask: #1f55a0; --ask-bg: #e3edfb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #131614; --card: #1d221f; --raised: #262c28; --ink: #f1ede3; --soft: #b0b5ac; --line: #3a423d;
+    --accent: #8fcdb8; --on-accent: #0b2a22; --accent-bg: #21392f; --sit: #2c5b4c; --on-sit: #f0faf5;
+    --late: #ffd27a; --late-bg: #4a3612; --late-line: #c98f25;
+    --stop: #ff9d8d; --on-stop: #3b0c05; --stop-bg: #46211b;
+    --ask: #a5c8ff; --ask-bg: #1d3153;
+  }
+}
+
+* { box-sizing: border-box; }
+html { background: var(--page); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; min-height: 100dvh; background: var(--page); color: var(--ink); font: 16px/1.45 var(--font);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+:where(h1, h2, h3, p, dl, dd, ul, fieldset) { margin: 0; padding: 0; border: 0; min-width: 0; }
+h1 { font: 600 28px/1.15 var(--title); text-wrap: balance; }
+h2 { font: 600 20px/1.25 var(--title); }
+h3, legend { font-size: 15px; font-weight: 600; padding: 0; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--ask); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+button, .button { font: 600 16px/1.25 var(--font); min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-small); background: var(--card); color: var(--ink); cursor: pointer; }
+.button { display: inline-grid; place-items: center; text-decoration: none; }
+:is(button, .button).main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+:is(button, .button).stop { border-color: var(--stop); color: var(--stop); }
+:is(button, .button).plain { border-color: transparent; background: none; color: var(--accent); padding: 8px 0; }
+button:disabled { cursor: default; color: var(--soft); background: var(--raised); border-color: var(--line); }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+.box { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; padding: 18px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.field { display: grid; gap: 8px; min-width: 0; }
+.soft { color: var(--soft); font-size: 14px; }
+.num { font-variant-numeric: tabular-nums; }
+.when { font: 600 40px/1 var(--title); font-variant-numeric: lining-nums; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 16px; font-size: 15px; }
+.facts dt { color: var(--soft); }
+.facts dd { overflow-wrap: anywhere; white-space: pre-line; }
+
+/* buttons side by side, one of them chosen */
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.seg button { padding: 6px 0; min-height: 48px; border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: var(--r-small) 0 0 var(--r-small); margin-left: 0; }
+.seg button:last-child { border-radius: 0 var(--r-small) var(--r-small) 0; }
+.seg small { display: block; font-size: 12px; font-weight: 400; }
+
+label { display: grid; gap: 4px; font-size: 14px; color: var(--soft); }
+input, textarea { width: 100%; min-height: 46px; padding: 11px 12px; font: 16px/1.35 var(--font); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-small); resize: none; }   /* 16px: an iPhone zooms in on anything smaller */
+[aria-invalid="true"] { border-color: var(--stop); }
+
+/* something to tell: neutral, about being late, a problem, a question */
+.tell { padding: 12px 14px; border-radius: var(--r-small); background: var(--raised); font-size: 15px; }
+.tell.late { background: var(--late-bg); color: var(--late); }
+.tell.stop { background: var(--stop-bg); color: var(--ink); border: 1px solid var(--stop); }
+.tell.ask { background: var(--ask-bg); color: var(--ask); }
+
+/* where a booking stands: class "is-" and the `state` from the server */
+.ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; }
+.chip { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.is-booked, .is-due { background: var(--card); color: var(--ink); }
+.is-due { border-color: var(--accent); color: var(--accent); }
+.is-seated { background: var(--sit); border-color: var(--sit); color: var(--on-sit); }
+.is-late, .is-kept { background: var(--late-bg); border-color: var(--late-line); color: var(--late); }
+.is-decide { background: var(--stop); border-color: var(--stop); color: var(--on-stop); }
+.is-asked { background: var(--ask-bg); border: 1px dashed var(--ask); color: var(--ask); }
+.is-left, .is-given, .is-cancelled, .is-declined, .is-over { background: var(--raised); color: var(--soft); }
+.is-given { border-style: dashed; }

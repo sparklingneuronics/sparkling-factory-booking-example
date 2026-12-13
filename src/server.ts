@@ -107,7 +107,7 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
     try {
       if (!ourHosts.includes(req.headers.host ?? '')) throw new Refusal(403, 'other_host', 'Please open the app at its own address.');
       let url: URL;
-      try { url = new URL(req.url ?? '/', 'http://localhost'); } catch { throw notFound(); }
+      try { url = new URL(`http://localhost${req.url}`); } catch { throw notFound(); }
       if (url.pathname.startsWith('/api/')) json(await api(req, url)); else await page(req, res, url.pathname);
     } catch (error) {
       if (error instanceof Refusal) return json({ status: error.status, body: errorBody(error) });
