@@ -13,7 +13,7 @@ const scroller = () => document.scrollingElement;
 const byKey = key => key && find(`[data-key="${CSS.escape(key)}"]`);
 const hand = { x: -1, y: -1, moved: 0, down: false };      // where the pointer is, and when it last did something
 const movedAt = new WeakMap();                             // when a button came to where it is now
-const SETTLED = 700;                                       // ms: somebody who taps sooner was aiming at what stood there before
+const SETTLED = 500;                                       // ms: somebody who taps sooner was aiming at what stood there before
 
 // What's being typed, the booking under the pointer, the one in use or the open one stays where it is on the screen, whatever comes or goes above it.
 function holdStill(work) {
@@ -187,7 +187,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--top', `${
 const form = { open: false, people: null, requestId: newRequestId(), problem: '', busy: false };
 function showAdding() {
   $('adding').hidden = !form.open; $('add').textContent = form.open ? 'Close' : 'Add people at the door'; $('add').setAttribute('aria-expanded', String(form.open));
-  patch($('door-people'), html`${Array.from({ length: evening.limits.people }, (_, i) => i + 1).map(many => html`<button type="button" data-key="people:${many}" data-people="${many}" aria-pressed="${form.people === many}">${many}</button>`)}`);
+  patch($('door-people'), html`${Array.from({ length: evening.limits.people }, (_, i) => i + 1).map(many => html`<button type="button" data-key="people:${many}" data-people="${many}" aria-pressed="${String(form.people === many)}">${many}</button>`)}`);
   $('door-name').maxLength = evening.limits.name;
   $('door-problem').textContent = form.problem; $('door-problem').hidden = !form.problem;
   $('door-name').setAttribute('aria-invalid', String(form.problem !== '' && !$('door-name').value.trim()));

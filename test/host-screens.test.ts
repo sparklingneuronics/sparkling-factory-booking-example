@@ -28,6 +28,7 @@ async function onlyWhatsPossible(app: App) {
     assert.equal(there.includes(`no:${one.id}`), one.can.answer);
     assert.equal(new Set(there).size, there.length, 'every key once');
   }
+  assert.ok(!/aria-(expanded|pressed)=""/.test(drawn(evening)), 'open or closed is always said');
   const all = keys(evening); assert.equal(new Set(all).size, all.length, 'every key once on the page');
 }
 

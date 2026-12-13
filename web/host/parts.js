@@ -110,7 +110,7 @@ function opened(evening, one, ui, more) {
 // WHAT NEEDS YOU NOW
 function card(evening, one, ui) {
   const open = ui.open === one.id, other = one.day !== evening.evening, fresh = ui.fresh.has(`${one.state}:${one.id}`);
-  const more = html`<button class="plain" data-key="open:${one.id}" data-do="open" data-id="${one.id}" aria-expanded="${open}" aria-label="${open ? 'Less' : 'More'} about ${one.name}">${open ? 'Less' : 'More'}</button>`, { near, apart } = buttons(evening, one, more);
+  const more = html`<button class="plain" data-key="open:${one.id}" data-do="open" data-id="${one.id}" aria-expanded="${String(open)}" aria-label="${open ? 'Less' : 'More'} about ${one.name}">${open ? 'Less' : 'More'}</button>`, { near, apart } = buttons(evening, one, more);
   return html`<article class="need is-${one.state}-line ${open && 'opened'} ${fresh && 'fresh'}" data-key="b${one.id}">
     <div class="first"><div><h3 class="name">${one.name}</h3><p class="soft num">${other && html`<b>${dayName(one.day)}</b>, `}${one.time}, ${people(one.people)}, ${one.state === 'given' && 'had '}${one.tablesText}</p></div>${chip(one)}</div>
     ${says(one) && html`<p data-key="says">${says(one)}</p>`}${taken(evening, one) && html`<p data-key="taken">${taken(evening, one)}</p>`}${!open && one.note && one.state === 'asked' && html`<p data-key="note">${icon('note')} ${one.note}</p>`}${wouldFit(evening, one)}
@@ -128,7 +128,7 @@ function neededCard(evening, one, ui) {
 function doorEntry(one, ui) {
   const [spot, ...more] = one.fits, showMore = ui.others === one.id;
   const seat = (choice, label, kind) => html`<button class="${kind}" data-key="seat:${one.id}:${choice.tables.join()}" data-do="seat" data-id="${one.id}" data-tables="${choice.tables.join()}" aria-label="${label}: ${one.name}">${label}${!kind && html`<small>${spotFacts(choice)}</small>`}</button>`;
-  const undo = one.can.undo && act('undo', one, 'Undo'), others = more.length > 0 && html`<button class="plain" data-key="others:${one.id}" data-do="others" data-id="${one.id}" aria-expanded="${showMore}">${showMore ? 'Fewer tables' : `${count(more.length, 'other table')} free`}</button>`;
+  const undo = one.can.undo && act('undo', one, 'Undo'), others = more.length > 0 && html`<button class="plain" data-key="others:${one.id}" data-do="others" data-id="${one.id}" aria-expanded="${String(showMore)}">${showMore ? 'Fewer tables' : `${count(more.length, 'other table')} free`}</button>`;
   return html`<div class="first"><div><h3 class="name">${one.name}</h3><p class="soft num">${people(one.people)}, ${one.bookedFor ? `booked for ${one.bookedFor}, the table was given away. Here since ${one.since}` : `waiting since ${one.since}`}${one.phone && `, ${one.phone}`}</p></div>${act('remove', one, 'Take off the list', 'plain quiet')}</div>
     ${one.note && html`<p data-key="note">${icon('note')} ${one.note}</p>`}
     ${one.can.seat && spot ? html`<p class="soft num" data-key="spot">${capital(spot.text)}: ${spotFacts(spot)}, ${freeUntil(spot)}</p><div class="acts" data-key="near">${seat(spot, `Seat at ${spot.text}`, 'main')}${undo}${others}</div>`
@@ -145,7 +145,7 @@ export function needs(evening, ui) {
 // THE EVENING, in order of time. What stands above isn't repeated.
 function line(evening, one, ui) {
   const open = ui.open === one.id, quick = !open && ['due', 'late', 'kept', 'given'].includes(one.state) && buttons(evening, one).near;
-  return html`<article class="line ${one.state} ${open && 'opened'}" data-key="b${one.id}"><button class="who" data-key="open:${one.id}" data-do="open" data-id="${one.id}" aria-expanded="${open}"><b class="num">${one.time}</b> <span class="name">${one.name}</span>
+  return html`<article class="line ${one.state} ${open && 'opened'}" data-key="b${one.id}"><button class="who" data-key="open:${one.id}" data-do="open" data-id="${one.id}" aria-expanded="${String(open)}"><b class="num">${one.time}</b> <span class="name">${one.name}</span>
       <span class="num">${chip(one)} <span>${people(one.people)}</span> <span>${one.state === 'given' ? 'No table' : capital(one.tablesText)}${one.byWindow && one.state !== 'given' && html`, window ${icon('window')}`}</span>
         ${one.state === 'seated' && html`<span class="${one.pastPlanned && 'warn'}">${one.pastPlanned ? 'planned until' : 'until'} ${one.until}</span>`} ${one.windowPromise === 'broken' && html`<span>was promised the window</span>`} ${one.note && html`<span>${icon('note')} Note</span>`} ${says(one)} ${taken(evening, one)}</span></button>
     ${quick}${open && html`<div class="more" data-key="more">${opened(evening, one, ui)}</div>`}</article>`;
@@ -154,7 +154,7 @@ export function list(evening, ui) {
   const { first } = needsYou(evening), left = evening.bookings.filter(one => one.state === 'left');
   const rest = evening.bookings.filter(one => !first.includes(one) && one.state !== 'asked' && !(one.state === 'given' && one.atDoor) && (one.state !== 'left' || ui.finished || ui.open === one.id));
   return html`${!evening.open && html`<p class="tell" data-key="closed">Closed today.</p>`}
-    ${left.length > 0 && html`<button class="plain" data-key="finished" data-do="finished" aria-expanded="${ui.finished}">${ui.finished ? 'Hide' : 'Show'} ${count(left.length, 'table')} that finished earlier</button>`}
+    ${left.length > 0 && html`<button class="plain" data-key="finished" data-do="finished" aria-expanded="${String(ui.finished)}">${ui.finished ? 'Hide' : 'Show'} ${count(left.length, 'table')} that finished earlier</button>`}
     ${rest.map(one => line(evening, one, ui))}${evening.open && evening.bookings.length === 0 && html`<p class="soft" data-key="nobody">Nobody has booked for tonight yet.</p>`}`;
 }
 
