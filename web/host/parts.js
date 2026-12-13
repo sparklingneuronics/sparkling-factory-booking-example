@@ -1,6 +1,7 @@
 // The pieces of the host's evening, built from the server's answer (docs/api.md) and from what the host has open. Nothing here talks to the server or to the page.
 //   ui.open      the id of the one opened booking
 //   ui.move      null, 'choose', or the tables that wait for "Move anyway"
+//   ui.at        null, or whose card "Table 2 is needed" shows the choice for `ui.open`, the next party there. Then that booking isn't opened anywhere else
 //   ui.others    the id of the party at the door whose other tables are shown
 //   ui.finished  whether the tables that finished earlier are shown
 //   away         the marks of the cancellations that the host has put away, see `news`
@@ -102,7 +103,7 @@ function moving(one, move) {
       <p>${capital(spot.text)} ${plural(spot.tables, "isn't", "aren't")} by the window. ${other ? `${capital(other.text)} ${plural(other.tables, "is, and it's", "are, and they're")} free.` : `No other window table is free at ${one.time}.`}</p>
       <div class="acts"><button data-key="back" data-do="stay">Go back</button><button class="stop" data-key="anyway" data-do="move" data-tables="${spot.tables.join()}" data-anyway="yes">Move anyway</button></div></div>`;
   }
-  return html`<div class="field" data-key="choices"><h3>Move to which table?</h3><p class="soft">${one.moveTo.length ? `Free from ${one.from} to ${one.until}, and big enough for ${one.people}:` : `No other table for ${one.people} is free from ${one.from} to ${one.until}.`}</p>
+  return html`<div class="field" data-key="choices"><h3>Move ${one.name} to which table?</h3><p class="soft">${one.moveTo.length ? `Free from ${one.from} to ${one.until}, and big enough for ${one.people}:` : `No other table for ${one.people} is free from ${one.from} to ${one.until}.`}</p>
     <div class="choices">${one.moveTo.map(choice => html`<button data-key="to:${choice.tables.join()}" data-do="move" data-tables="${choice.tables.join()}">${capital(choice.text)}<small>${spotFacts(choice)}</small></button>`)}</div>
     <button class="plain" data-key="stay" data-do="stay">Stay at ${one.tablesText}</button></div>`;
 }
@@ -131,8 +132,9 @@ function opened(evening, one, ui, more) {
 }
 
 // WHAT NEEDS YOU NOW
+const isOpen = (one, ui) => ui.open === one.id && !ui.at;
 function card(evening, one, ui) {
-  const open = ui.open === one.id, other = one.day !== evening.evening, fresh = ui.fresh.has(`${one.state}:${one.id}`);
+  const open = isOpen(one, ui), other = one.day !== evening.evening, fresh = ui.fresh.has(`${one.state}:${one.id}`);
   const more = html`<button class="plain" data-key="open:${one.id}" data-do="open" data-id="${one.id}" aria-expanded="${String(open)}" aria-label="${open ? 'Less' : 'More'} about ${one.name}">${open ? 'Less' : 'More'}</button>`, { near, apart } = buttons(evening, one, more);
   return html`<article tabindex="-1" class="need is-${one.state}-line ${open && 'opened'} ${fresh && 'fresh'}" data-key="b${one.id}">
     <div class="first"><div><h3 class="name">${one.name}</h3><p class="soft num">${other && html`<b>${dayName(one.day)}</b>, `}${one.time}, ${people(one.people)}${one.state !== 'declined' && html`, ${one.state === 'given' && 'had '}${one.tablesText}`}</p></div>${chip(one)}</div>
@@ -153,11 +155,11 @@ function overdueCard(evening, one, ui) {
 }
 // Somebody sits longer than planned, and the next party is near.
 function neededCard(evening, one, ui) {
-  const next = findBooking(evening, one.next.id), here = next && next.state !== 'booked';
-  return html`<article tabindex="-1" class="need is-late-line ${ui.fresh.has(`needed:${one.id}`) && 'fresh'}" data-key="n${one.id}">
+  const next = findBooking(evening, one.next.id), here = next && next.state !== 'booked', choosing = ui.at === one.id && ui.open === next?.id && ui.move && next.can.move;
+  return html`<article tabindex="-1" class="need is-late-line ${choosing && 'opened'} ${ui.fresh.has(`needed:${one.id}`) && 'fresh'}" data-key="n${one.id}">
     <div class="first"><div><h3 class="name">${capital(one.tablesText)} ${plural(one.tables, 'is', 'are')} needed ${here ? 'now' : `at ${one.next.time}`}</h3>
       <p class="num">${one.name}, ${people(one.people)}, still there. Planned until ${one.until}.${next && html`<br>Next: ${next.name}, ${people(next.people)}, at ${next.time}.${next.can.move && !next.moveTo.length && ' No other table is free for them.'}`}</p></div></div>
-    ${next?.can.move && next.moveTo.length > 0 && html`<div class="acts" data-key="near"><button data-key="move-next:${next.id}" data-do="move-next" data-id="${next.id}">Move ${next.name}</button></div>`}
+    ${choosing ? moving(next, ui.move) : next?.can.move && next.moveTo.length > 0 && html`<div class="acts" data-key="near"><button data-key="move-next:${next.id}" data-do="move-next" data-id="${next.id}" data-at="${one.id}">Move ${next.name}</button></div>`}
     ${wouldFit(evening, one)}${leftApart(one)}</article>`;
 }
 function doorEntry(evening, one, ui) {
@@ -180,7 +182,7 @@ export function needs(evening, ui) {
 
 // THE EVENING, in order of time. What stands above isn't repeated.
 function line(evening, one, ui) {
-  const open = ui.open === one.id, quick = !open && ['due', 'late', 'kept', 'given'].includes(one.state) && buttons(evening, one).near;
+  const open = isOpen(one, ui), quick = !open && ['due', 'late', 'kept', 'given'].includes(one.state) && buttons(evening, one).near;
   return html`<article tabindex="-1" class="line ${one.state} ${open && 'opened'}" data-key="b${one.id}"><button class="who" data-key="open:${one.id}" data-do="open" data-id="${one.id}" aria-expanded="${String(open)}"><b class="num">${one.time}</b> <span class="name">${one.name}</span>
       <span class="num">${chip(one)} <span>${people(one.people)}</span> <span>${one.state === 'given' ? 'No table' : capital(one.tablesText)}${one.byWindow && one.state !== 'given' && html`, window ${icon('window')}`}</span>
         ${one.state === 'seated' && html`<span class="${one.pastPlanned && 'warn'}">${one.pastPlanned ? 'planned until' : 'until'} ${one.until}</span>`} ${one.windowPromise === 'broken' && html`<span>was promised the window</span>`} ${one.note && html`<span>${icon('note')} Note</span>`} ${says(one)} ${taken(evening, one)}</span></button>
@@ -191,7 +193,7 @@ const cancelledLine = (evening, one) => html`<article tabindex="-1" class="line 
 const inEvening = one => (minuteOf(one.time) + 1440 - 300) % 1440;      // after midnight it's still the same evening, until 05:00
 export function list(evening, ui) {
   const { first } = needsYou(evening), left = evening.bookings.filter(one => one.state === 'left');
-  const rest = evening.bookings.filter(one => !first.includes(one) && one.state !== 'asked' && !(one.state === 'given' && one.atDoor) && (one.state !== 'left' || ui.finished || ui.open === one.id));
+  const rest = evening.bookings.filter(one => !first.includes(one) && one.state !== 'asked' && !(one.state === 'given' && one.atDoor) && (one.state !== 'left' || ui.finished || isOpen(one, ui)));
   return html`${!evening.open && html`<p class="tell" data-key="closed">Closed today.</p>`}
     ${left.length > 0 && html`<button class="plain" data-key="finished" data-do="finished" aria-expanded="${String(ui.finished)}">${ui.finished ? 'Hide' : 'Show'} ${count(left.length, 'table')} that finished earlier</button>`}
     ${[...rest.map(one => ({ one, piece: line(evening, one, ui) })), ...evening.cancelled.map(one => ({ one, piece: cancelledLine(evening, one) }))].sort((a, b) => inEvening(a.one) - inEvening(b.one)).map(({ piece }) => piece)}${evening.open && evening.bookings.length + evening.cancelled.length === 0 && html`<p class="soft" data-key="nobody">Nobody has booked for tonight yet.</p>`}`;

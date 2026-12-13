@@ -6,7 +6,7 @@ import { cancelledNews, findBooking, legend, list, needs, needsYou, news, room, 
 import { patch } from './patch.js';
 import { anchor, neighbour } from './still.js';
 
-const ui = { open: null, move: null, others: null, finished: false, fresh: new Set() };
+const ui = { open: null, move: null, at: null, others: null, finished: false, fresh: new Set() };
 let evening = null, lost = null, message = null;
 
 // The cancellations that the host has put away, on this computer only: their marks, nothing about the guests.
@@ -24,6 +24,7 @@ function putAway(marks) {
 // SHOWING
 const scroller = () => document.scrollingElement;
 const byKey = key => key && find(`[data-key="${CSS.escape(key)}"]`);
+const openKey = () => (ui.open === null ? null : ui.at ? `n${ui.at}` : `b${ui.open}`);       // where the opened booking is on the page
 const hand = { x: -1, y: -1, moved: 0, down: false };      // where the pointer is, and when it last did something
 const movedAt = new WeakMap();                             // when a button came to where it is now
 const SETTLED = 500;                                       // ms: somebody who taps sooner was aiming at what stood there before
@@ -34,12 +35,11 @@ function holdStill(work) {
   const focused = /** @type {any} */ (document.activeElement), point = document.elementFromPoint(hand.x, hand.y), under = point?.closest('#list article, #adding'), button = under && point.closest('button[data-key]'), used = focused?.closest('#list article, #adding'), typing = focused?.matches('input') && used;
   const place = (/** @type {any} */ one) => { const { top, bottom } = one.getBoundingClientRect(); return { one, key: one.dataset.key, top, inSight: bottom > line && top < innerHeight }; };
   const places = (/** @type {any[]} */ list) => (busy || scroller().scrollTop > 0 ? list.filter(Boolean).map(place).filter(one => one.inSight) : []);
-  const inUse = places([typing, button, under, used, ui.open !== null && byKey(`b${ui.open}`)]), seen = places([...body.querySelectorAll('h2, article'), $('room')]), articles = [...body.querySelectorAll('article')];
+  const inUse = places([typing, button, under, used, byKey(openKey())]), seen = places([...body.querySelectorAll('h2, article'), $('room')]), articles = [...body.querySelectorAll('article')];
   const before = new Map([...document.querySelectorAll('button')].map(one => [one, { marks: one.dataset.marks, top: one.getBoundingClientRect().top, left: one.getBoundingClientRect().left }]));
   const focusKey = focused?.dataset?.key, home = focused?.closest('#list article');
   work();
-  const open = ui.open === null ? null : `b${ui.open}`;
-  const held = anchor({ used: inUse, seen, open, find: byKey, line });
+  const open = openKey(), held = anchor({ used: inUse, seen, open, find: byKey, line });
   if (held) {
     const by = held.now.getBoundingClientRect().top - held.top;
     if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
@@ -100,11 +100,12 @@ function take(next, byHost = false) {
   if (evening && !byHost && ui.open !== null && findBooking(evening, ui.open) && !findBooking(next, ui.open)) {     // open a moment ago, and now cancelled by the guest or answered by a colleague
     const { name, time } = findBooking(evening, ui.open);
     if (!next.cancelled.some(one => one.id === ui.open)) say(name, `The booking for ${time} isn't on the list any more. It was cancelled, or a colleague has answered it.`, true);
-    ui.open = ui.move = null;
+    ui.open = ui.move = ui.at = null;
   }
   const one = ui.open !== null && findBooking(next, ui.open);
   if (ui.move && !(one && one.can.move)) ui.move = null;
   if (Array.isArray(ui.move) && !one.moveTo.some(spot => String(spot.tables) === String(ui.move))) { ui.move = 'choose'; say(one.name, 'That table has just been taken. These are still free.', true); }
+  if (ui.at && !(ui.move && needsYou(next).needed.some(one => one.id === ui.at && one.next.id === ui.open))) ui.open = ui.move = ui.at = null;      // that card has gone, or is about somebody else
 
   const { keys } = needsYou(next), news = known ? keys.filter(({ key }) => !known.has(key)) : [];
   known = new Set(keys.map(({ key }) => key));
@@ -166,24 +167,28 @@ async function act(button, action, id, input = {}) {
   const { error } = await send(`/api/host/bookings/${id}/${action}`, input, name);
   sending.delete(id); button.removeAttribute('aria-busy');
   if (!error) {
-    if (ui.open === id) ui.open = null;
-    ui.move = ui.others = null;                            // whatever was done, choosing a table for somebody is over: perhaps it isn't needed any more
+    if (ui.open === id || ui.at) ui.open = null;
+    ui.move = ui.at = ui.others = null;                            // whatever was done, choosing a table for somebody is over: perhaps it isn't needed any more
     if (action === 'give') message = null;                 // "given away" stands beside its Undo already
     if (['arrived', 'left', 'no'].includes(action)) message.undo = { id, what: action };
   }
   else if (error.code === 'window_promise' && ui.open === id) ui.move = input.tables;
   show();
 }
-const bring = () => byKey(`b${ui.open}`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-function open(id, move = null) {
-  ui.open = id; ui.move = move;
+const bring = () => byKey(openKey())?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+function open(id, move = null, at = null) {
+  Object.assign(ui, { open: id, move, at });
   show(); bring();
 }
+function stay() {                                          // no other table after all
+  const { open: id, at } = ui;
+  open(at ? null : id); byKey(at ? `move-next:${id}` : 'choose')?.focus({ preventScroll: true });
+}
 const HERE = {
-  open: id => open(ui.open === id ? null : id),
+  open: id => open(ui.open === id && !ui.at ? null : id),
   show: id => { open(id); byKey(`open:${id}`)?.focus({ preventScroll: true }); },                                     // from the room to the list
-  'move-next': id => { open(id, 'choose'); byKey('choices')?.querySelector('button')?.focus({ preventScroll: true }); },
-  choose: () => open(ui.open, 'choose'), stay: () => { open(ui.open); byKey('choose')?.focus({ preventScroll: true }); },
+  'move-next': (id, { at }) => { open(id, 'choose', Number(at)); byKey('choices')?.querySelector('button')?.focus({ preventScroll: true }); },
+  choose: () => open(ui.open, 'choose'), stay,
   others: id => { ui.others = ui.others === id ? null : id; show(); },
   finished: () => { ui.finished = !ui.finished; show(); },
 };
@@ -191,23 +196,23 @@ document.addEventListener('click', event => {
   const button = tapped(event, 'button[data-do]');
   if (!button || !evening) return;
   const { do: what, id, tables, anyway } = button.dataset;
-  if (HERE[what]) return HERE[what](Number(id));
+  if (HERE[what]) return HERE[what](Number(id), button.dataset);
   if (event.detail > 0 && performance.now() - (movedAt.get(button) ?? -Infinity) < SETTLED) return;                  // this button has only just come under the finger
   if (what === 'away') return putAway(button.dataset.marks.split(','));
   const spot = tables && { tables: tables.split(',').map(Number) };
   if (what === 'undo') return act(button, what, Number(id), { what: button.dataset.what });
   if (what !== 'move') return act(button, what, Number(id), spot || {});
   const one = findBooking(evening, ui.open), choice = one?.moveTo.find(other => String(other.tables) === tables);
-  if (choice?.breaksPromise && !anyway) open(ui.open, spot.tables);                                                   // the warning; the server asks for it too
+  if (choice?.breaksPromise && !anyway) open(ui.open, spot.tables, ui.at);                                                   // the warning; the server asks for it too
   else act(button, 'move', ui.open, anyway ? { ...spot, breakPromise: true } : spot);
 });
 addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   if (document.activeElement?.closest('#adding')) return closeAdding();
   if (ui.open === null) return;
+  if (ui.move) return stay();
   const id = ui.open;
-  if (ui.move) open(id); else open(null);
-  (byKey(ui.open === null ? `open:${id}` : 'choose') ?? $('needs-title')).focus({ preventScroll: true });
+  open(null); (byKey(`open:${id}`) ?? $('needs-title')).focus({ preventScroll: true });
 });
 $('jump').addEventListener('click', () => { scroller().scrollTo({ top: 0 }); $('list').scrollIntoView({ block: 'start' }); $('needs-title').focus({ preventScroll: true }); });
 $('sign-out').addEventListener('click', async () => { await post('/api/host/sign-out').catch(() => {}); signIn(); });

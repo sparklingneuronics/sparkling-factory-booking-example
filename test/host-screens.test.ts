@@ -221,3 +221,11 @@ test('the focus stays with its booking; when that has gone, it goes to the next 
   assert.deepEqual([next(['b19', 'n9'], 'b17'), next(['b17', 'n9'], 'b19'), next(['b17', 'b19'], 'n9'), next(['b17'], 'b19'), next([], 'b17')], ['b19', 'n9', 'b19', 'b17', undefined]);
   const read = (file: string) => readFileSync(new URL(`../web/host/${file}`, import.meta.url), 'utf8'); assert.ok([...read('parts.js').matchAll(/<article /g)].length > 5 && !/<article (?!tabindex="-1")/.test(read('parts.js')), 'each can have the focus');
 });
+test('"Move ..." on the card of a table that is needed opens the choice right there, and not far below in the evening\'s list', async t => {
+  const { evening } = await friday(t, '20:16'), hugo = named(evening, 'Hugo'), sofia = named(evening, 'Sofia'), at = { open: sofia.id, move: 'choose', at: hugo.id }, text = parts.needs(evening, ui(at)).text;
+  assert.match(parts.needs(evening, ui()).text, new RegExp(`data-do="move-next" data-id="${sofia.id}" data-at="${hugo.id}"`));
+  const card = text.split('<article').find((part: string) => part.includes(`data-key="n${hugo.id}"`))!; assert.match(card, /Move Sofia Marchetti to which table\?/); assert.equal((card.match(/data-do="move"/g) ?? []).length, sofia.moveTo.length); assert.ok(keysOf(card).includes(`left-needed:${hugo.id}`));
+  assert.ok(!parts.list(evening, ui(at)).text.includes('data-key="choices"')); assert.equal(parts.room(evening, ui(at)).text.match(/Move here/g)!.length, sofia.moveTo.length);
+  const inside = sofia.moveTo.find((spot: any) => spot.breaksPromise).tables; assert.match(parts.needs(evening, ui({ ...at, move: inside })).text, /Sofia Marchetti was promised the window[^]*Move anyway/);
+  for (const move of ['choose', inside]) { const all = keys(evening, { ...at, move }); assert.equal(new Set(all).size, all.length, 'every key once on the page'); }
+});
