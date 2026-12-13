@@ -65,11 +65,11 @@ export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' 
     if (room.now >= one.until) return no('time_over', 'The time for this table is over.');
     return room.isStillOurs(one.tables, one.from, one.until, one.id) ? null : no('table_taken', `Somebody else has ${tablesText(one.tables)} now.`);
   },
-  here: (one, room) => (one.status === 'given' && one.evening === eveningOf(room.now) ? null : no('not_possible', 'This is for guests whose table was given away this evening.')),
+  here: (one, room) => (one.status === 'given' && one.evening === eveningOf(room.now) ? null : no('not_possible', 'This is for guests whose table was given away this evening.', { state: stateOf(one, room.now) })),
   left: (one, room) => (one.status === 'seated' ? null : wrongMoment(one, room)),
   move: (one, room) => (one.status === 'booked' && !is(one, room, 'over') ? null : wrongMoment(one, room)),
   answer: (one, room) => (is(one, room, 'asked') ? null : one.status === 'asked' ? wrongMoment(one, room) : no('answered', 'This group has its answer, or has taken the question back.', { state: stateOf(one, room.now) })),
-  seat: (one, room) => ((one.status === 'waiting' || (one.status === 'given' && one.door_since !== null)) && one.evening === eveningOf(room.now) ? null : no('not_possible', "They aren't waiting at the door.")),
+  seat: (one, room) => ((one.status === 'waiting' || (one.status === 'given' && one.door_since !== null)) && one.evening === eveningOf(room.now) ? null : no('not_possible', "They aren't waiting at the door.", { state: stateOf(one, room.now) })),
   late: (one, room) => {                                   // as in the mock: only on the day, and not after the 15 minutes
     if (is(one, room, 'decide')) return no('too_late', "We can't promise your table any more. If you're still coming, tell us at the door.");
     if (!is(one, room, 'booked', 'due', 'late', 'kept')) return guestNo(one, room);

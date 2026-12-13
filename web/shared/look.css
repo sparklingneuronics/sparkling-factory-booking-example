@@ -26,7 +26,7 @@ html { background: var(--page); -webkit-text-size-adjust: 100%; text-size-adjust
 body { margin: 0; min-height: 100dvh; background: var(--page); color: var(--ink); font: 16px/1.45 var(--font);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 :where(h1, h2, h3, p, dl, dd, ul, fieldset) { margin: 0; padding: 0; border: 0; min-width: 0; }
-h1 { font: 600 28px/1.15 var(--title); text-wrap: balance; }
+h1 { font: 600 28px/1.15 var(--title); text-wrap: balance; overflow-wrap: anywhere; }
 h2 { font: 600 20px/1.25 var(--title); }
 h3, legend { font-size: 15px; font-weight: 600; padding: 0; }
 a { color: var(--accent); }
