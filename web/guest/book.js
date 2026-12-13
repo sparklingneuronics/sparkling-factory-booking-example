@@ -3,8 +3,10 @@ import { get, keepFresh } from '../shared/api.js';
 import { $, find, html, tapped } from '../shared/html.js';
 import { dateOf, dayName, people, shortDay } from '../shared/words.js';
 import { dayIn, fitsWindow, instead, slotIn, tidy, windowTimes } from './choices.js';
-import { callUs, icon, say, trouble, update } from './parts.js';
+import { look, remember } from './mine.js';
+import { callUs, chip, icon, say, trouble, update } from './parts.js';
 import { oneBooking } from './sending.js';
+import { telling } from './telling.js';
 
 const form = $('form'), chosen = { people: 2, day: '', time: '', wish: '' };
 let free = null;                                           // the newest answer of /api/times
@@ -70,6 +72,21 @@ function show() {
   $('book').textContent = sending ? 'One moment...' : buttonFor(chosen.people);
 }
 
+// WHAT THEY'VE BOOKED ALREADY. Others may hold this phone: no name, number or note here, they're one tap away on the booking's own page.
+function mine({ bookings, away: why, hidden }) {
+  const before = bookings.find(one => one.old), day = one => `${dayName(one.day)}, ${one.time}`;
+  return html`<h2 id="mine-title">${bookings.length > 1 ? 'Your bookings' : 'Your booking'}</h2>
+    ${bookings.map(({ link, answer }) => { const one = answer.booking, { off, title } = telling(answer); return html`<div class="mine">
+      <div>${chip(answer)}<p class="num"><b>${day(one)}</b><br>${people(one.people)}</p>${off && html`<p>${title}.</p>`}</div>
+      <a class="button" id="open-${link}" href="/b/${link}" aria-label="Open your booking, ${day(one)}">Open</a></div>`; })}
+    ${(hidden || before) && html`<p class="tell">${why} ${hidden ? "So we can't show what you've booked. It isn't lost, and we keep trying." : `We keep trying. This is how it stood at ${before.answer.now.time}.`}</p>`}`;
+}
+async function showMine() {
+  const found = await look();
+  $('mine').hidden = !found.bookings.length && !found.hidden;
+  update($('mine'), mine(found));
+}
+
 // WHAT THE GUEST DOES
 form.addEventListener('click', async event => {
   const button = tapped(event, '[data-set]');
@@ -97,6 +114,8 @@ form.addEventListener('submit', async event => {
   const input = { ...chosen, ...Object.fromEntries(new FormData(form)) };
   sending = true; arrived = false; problem = lost = null; wrong = {}; show();
   const result = await booking.book(input);
+  const page = result.page ?? result.arrived?.page;
+  if (page) remember(page.split('/').pop());
   if (result.page) { location.href = result.page; return; }                  // `sending` stays until the booking page is there
   await refused(result, input);
   sending = false; show();
@@ -125,3 +144,4 @@ function focusFirstWrong() {
 // Back from the booking page with the browser's own button: what was typed is still there, and the next tap is a new booking.
 addEventListener('pageshow', event => { if (event.persisted) { sending = false; if (arrived) booking.startAgain(); arrived = false; problem = null; show(); } });
 keepFresh(() => sending ? null : load());
+keepFresh(showMine);
