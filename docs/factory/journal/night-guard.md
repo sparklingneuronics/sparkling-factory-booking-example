@@ -27,7 +27,7 @@ Strangers can't keep the host out (GUARD-1), and one person can't fill the week 
 
 ## What really happened
 
-- The form left open past midnight: yes, it stopped. `show()` broke on a day that's no longer on the list, so the old page stood still, and after a tap it stayed at "One moment...". The same break happened on a new page when the free times came and the answer about the earlier try didn't: it stayed at "One moment..." until that answer came.
+- The form left open past midnight: yes, it stopped (seen in a test). `show()` broke on a day that's no longer on the list, so the page stood still. From reading the code: "Book table" would then have done nothing at all until a reload. The same break happened on a new page when the free times came and the answer about the earlier try didn't (seen in a test): it showed no free times until that answer came.
 
 ## Traps
 
