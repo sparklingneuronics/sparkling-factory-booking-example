@@ -143,6 +143,26 @@ test('on the page: the guest is asked kindly to call, with the number as a link,
   typed.phone = '07700 900143'; await page.submit(); assert.match(page.place.href, /^\/b\//);
 });
 
+// A LOST ANSWER, AND THE DAY IS OVER
+const says = (page: any) => `${page.words('choices')} ${page.words('summary')}` as string;
+for (const arrived of [true, false]) test(`a form left open past midnight after a lost answer goes on: it says that the day is over, and nothing is booked twice (${arrived ? 'it had arrived' : 'it had not'})`, async t => {
+  const app = await openApp(t), { open, net } = phone(t, app), page = await open('/'); app.setTime('21:00');
+  if (arrived) net.slow = method => ({ lost: method === 'POST' }); else net.fails = 'offline';
+  await page.book('21:30'); assert.match(says(page), /We don't know if your booking arrived/); net.slow = () => ({}); net.fails = '';
+  await page.comeBack(); assert.match(says(page), /We don't know if your booking arrived/); assert.doesNotMatch(says(page), /can't be booked any more/, 'the same day: nothing changes');
+  app.setTime('00:01', '2026-12-19'); for (let i = 0; i < 3; i++) await page.comeBack();
+  assert.match(says(page), /Saturday 19 December/); assert.match(says(page), /Friday 18 December can't be booked any more\. Please choose another day\./); assert.doesNotMatch(says(page), /again in a moment/);
+  assert.equal(many(app), arrived ? 1 : 0); assert.equal(page.part('book').textContent, 'Book table');
+  const next = await page.book('20:00'); assert.equal(many(app), 1);
+  if (arrived) { assert.equal(next, ''); assert.match(says(page), /Your first try did arrive: Friday 18 December, 21:30, 2 people\./); } else assert.match(next, /^\/b\//);
+});
+test('a new page that can\'t ask yet whether an earlier try arrived shows the free times all the same', async t => {
+  const app = await openApp(t), { open, net } = phone(t, app); const first = await open('/'); net.fails = 'offline'; await first.book('20:00'); net.fails = '';
+  net.slow = (_, path) => ({ lost: path.endsWith('/sent') }); const page = await open('/');
+  assert.match(says(page), /Friday 18 December/); assert.match(says(page), /21:30/); assert.equal(page.part('details').hidden, false);
+  await page.comeBack(); net.slow = () => ({}); await page.comeBack(); assert.match(await page.book('20:00'), /^\/b\//); assert.equal(many(app), 1);
+});
+
 // THE DATA FILE
 test('a data file from before is refused with a clear sentence and left exactly as it was', t => {
   const folder = mkdtempSync(join(tmpdir(), 'rb-')), file = join(folder, 'restaurant.db'); t.after(() => rmSync(folder, { recursive: true }));

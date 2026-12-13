@@ -27,7 +27,9 @@ async function load() {
   if (first.arrived) foundFirst(first.arrived);
   if (answer && asked === chosen.people && before === tries) {     // otherwise the guest has changed the number or tapped "Book table" meanwhile: "full" may be their own booking, and a newer answer comes
     free = answer; away = ''; old = false;
-    const now = (booking.unsure() || first.unsure) && !ours ? null : tidy(free, chosen, ours);      // the same when the answer to their booking got lost
+    const there = dayIn(free, chosen);                     // not on a new page, and not after midnight: then tidy() chooses a day, whatever else isn't known
+    if (!there && booking.unsure()) problem = null;        // "tap again" would be for a day that's over
+    const now = (booking.unsure() || first.unsure) && !ours && there ? null : tidy(free, chosen, ours);      // the same when the answer to their booking got lost
     ours = false;
     if (now) { lost = now; say(now.text); }
   }
