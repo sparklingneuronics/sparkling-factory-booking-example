@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Book a table · The Restaurant</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/shared/look.css">
+  <link rel="stylesheet" href="/guest/guest.css">
+  <script type="module" src="/guest/book.js"></script>
+</head>
+<body class="guest">
+  <main class="page">
+    <p class="brand">The Restaurant</p>
+    <form class="box" id="form" novalidate>
+      <h1>Book a table</h1>
+      <div id="choices" class="stack"></div>
+      <label>Name<input name="name" autocomplete="name" maxlength="80" required></label>
+      <label>Phone number<input name="phone" type="tel" autocomplete="tel" maxlength="30" required></label>
+      <label>Anything we should know? (you can leave this empty)<textarea name="note" rows="2" maxlength="300"></textarea></label>
+      <div id="summary" class="stack" aria-live="polite"></div>
+      <button class="main" id="book">Book table</button>
+    </form>
+  </main>
+</body>
+</html>

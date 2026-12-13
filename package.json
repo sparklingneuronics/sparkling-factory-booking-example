@@ -1,0 +1,19 @@
+{
+  "name": "the-restaurant",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=25"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "tsc -p tsconfig.json && tsc -p web/tsconfig.json",
+    "db:new": "node scripts/db-new.ts",
+    "db:drop": "node scripts/db-drop.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.13",
+    "typescript": "^7.0.2"
+  }
+}

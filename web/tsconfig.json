@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "allowJs": true, "checkJs": true, "noEmit": true, "strict": false, "target": "esnext", "module": "esnext", "moduleResolution": "bundler", "lib": ["esnext", "dom", "dom.iterable"], "types": [],
+    "paths": { "/shared/*": ["./shared/*"], "/guest/*": ["./guest/*"], "/host/*": ["./host/*"] }
+  },
+  "include": ["**/*.js"]
+}
