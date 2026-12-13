@@ -1,6 +1,11 @@
 // Faults that an independent review found, each with the steps that showed it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createDatabase, openDatabase } from '../src/database.ts';
 import { openApp, type App } from './app.ts';
 
 const web = (file: string) => import(new URL(`../web/${file}`, import.meta.url).href);
@@ -130,4 +135,48 @@ test('a yes after the booked time holds the table for 15 minutes from the yes, w
   app.setTime('20:00'); assert.equal((await app.seen(one.id)).state, 'late'); app.setTime('20:01'); assert.equal((await app.seen(one.id)).state, 'decide');
   app.setTime('21:50'); await app.act(two.id, 'yes'); assert.equal((await app.seen(two.id)).heldUntil, '22:00');
   const early = await app.book({ people: 8, time: '19:30', day: '2026-12-19' }); await app.act(early.id, 'yes'); assert.equal((await app.guest(early.link)).heldUntil, '19:45', 'a yes in time changes nothing');
+});
+
+// 4. SIGNED OUT WHILE THE REQUEST WAS STILL ARRIVING
+test('a host request whose body arrives after signing out does nothing and tells nothing', async t => {
+  const app = await openApp(t), one = await app.book({ people: 7 }), cookie = await app.signIn();
+  const slowly = (path: string, body: object, between: () => Promise<unknown>) => new Promise<{ status: number; body: any }>((done, fail) => {
+    const data = JSON.stringify(body), req = request({ socketPath: app.socketPath, method: 'POST', path, headers: { host: 'localhost:8509', cookie, 'content-type': 'application/json', 'content-length': String(data.length) } }, res => {
+      let text = ''; res.on('data', part => { text += part; }).on('end', () => done({ status: res.statusCode!, body: JSON.parse(text) }));
+    }).on('error', fail);
+    req.write(data.slice(0, 5));
+    setTimeout(() => { between().then(() => req.end(data.slice(5)), fail); }, 60);
+  });
+  assert.equal((await slowly(`/api/host/bookings/${one.id}/move`, { tables: [7, 8] }, async () => {})).status, 200, 'slow, and still signed in: fine');
+  const signOut = () => app.send('POST', '/api/host/sign-out', {}, { cookie });
+  const late = await slowly(`/api/host/bookings/${one.id}/move`, { tables: [5, 6] }, signOut);
+  assert.deepEqual([late.status, late.body.error.code, Object.keys(late.body), app.tablesOf(one.id)], [401, 'sign_in', ['error'], [7, 8]]);
+});
+
+// 5. A POWER CUT
+test('the data file waits until the disk has really written, on a Mac too', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'rb-')), file = join(folder, 'restaurant.db'); t.after(() => rmSync(folder, { recursive: true }));
+  for (const open of [() => createDatabase(file), () => openDatabase(file)]) {
+    const db = open(), value = (name: string) => Object.values(db.prepare(`PRAGMA ${name}`).get()!)[0];
+    assert.deepEqual([value('journal_mode'), value('synchronous'), value('fullfsync'), value('checkpoint_fullfsync')], ['wal', 2, 1, 1]);
+    db.close();
+  }
+});
+
+// 6. AN ADDRESS THAT DOESN'T EXIST
+test('an unknown address opens a calm page with a way on; the interface keeps answering in JSON', async t => {
+  const app = await openApp(t), { link } = await app.book();
+  const pages = await Promise.all(['/nothing', '/b', '/b/', '/b/abc.', '/menu.html', '/host/nothing', '/host/index.html', '/guest/nothing.js', `/b/%20${link}`].map(path => app.send('GET', path)));
+  for (const { status, headers, text } of pages) {
+    assert.deepEqual([status, headers['content-type'], headers['cache-control']], [404, 'text/html; charset=utf-8', 'no-store']);
+    assert.match(text, /<h1[^>]*>[^<]+<\/h1>/); assert.match(text, /href="\/"/); assert.match(String(headers['content-security-policy']), /script-src 'self'/);
+    assert.equal(text, pages[0]!.text, 'always the same page, so it tells nothing');
+  }
+  for (const reply of [await app.send('GET', '/api/nothing'), await app.send('GET', `/api/bookings/${'x'.repeat(32)}`), await app.send('POST', '/nothing', {})]) assert.deepEqual([reply.status, reply.body.error.code], [404, 'not_found']);
+});
+test('something copied along after the link leads to the right page, whether the booking exists or not', async t => {
+  const app = await openApp(t), { link } = await app.book();
+  for (const to of [link, 'x'.repeat(32)]) for (const more of ['.', ',', '..', ')', '/', '%20', '%E2%80%9D', '.%20See%20you']) {
+    const { status, headers, text } = await app.send('GET', `/b/${to}${more}`); assert.deepEqual([status, headers.location, text], [303, `/b/${to}`, ''], more);
+  }
 });

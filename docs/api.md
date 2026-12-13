@@ -10,7 +10,7 @@ For whoever builds the guest's or the host's screens: everything needed is here,
 | `web/host/` | the host's pages | `/host` is `index.html`, `/host/sign-in` is `sign-in.html`; its files are at `/host/<file>`. Without a session `/host` goes to the sign-in page by itself |
 | `web/shared/` | both: change it only together | `/shared/<file>` |
 
-Files are served straight from the folder (css, js, svg, png, jpg, webp): change one, reload, done. No other pages exist, and nothing from other sites can be loaded. Scripts must be files, not inside the HTML; `style="--x: 4"` is allowed.
+Files are served straight from the folder (css, js, svg, png, jpg, webp): change one, reload, done. Any other address shows `web/guest/not-found.html`, with status 404; only addresses under `/api/` answer in JSON. `/b/<link>` with something copied along, such as a full stop, leads to the right page. Nothing from other sites can be loaded. Scripts must be files, not inside the HTML; `style="--x: 4"` is allowed.
 
 **Already there in `web/shared/`**
 

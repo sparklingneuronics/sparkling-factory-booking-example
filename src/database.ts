@@ -10,7 +10,9 @@ export const dataFolder = () => process.env.DATA_DIR || join(project, 'data');
 export const dataFile = () => join(dataFolder(), 'restaurant.db');
 
 function prepare(db: DatabaseSync): DatabaseSync {
-  db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');   // saved before anybody reads "booked"
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  // Saved before anybody reads "booked", also if the power goes. On a Mac the disk writes at once only when it's asked with fullfsync; elsewhere that changes nothing.
+  db.exec('PRAGMA fullfsync = ON; PRAGMA checkpoint_fullfsync = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
   return db;
 }
 export function openDatabase(file = dataFile()): DatabaseSync {
