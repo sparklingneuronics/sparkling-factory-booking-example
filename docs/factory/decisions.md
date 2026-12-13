@@ -11,6 +11,10 @@ Every decision has a code, which is never used twice. The owner's words stay wor
 
 | Code | Question | Decision | Who | Date |
 |---|---|---|---|---|
+| MRG-2 | Merge the first version into `main`? | yes, `booking-last` at d6347cc | owner | 2026-12-14 |
+| ADDR-1 | Can the owner open the app on a phone through an address of their own? | yes, extra addresses in an environment variable, everything else stays protected | owner | 2026-12-13 |
+| PACE-1 | How many rounds of checks and fixes? | one; the rest goes on a list | owner | 2026-12-13 |
+| MRG-1 | May the finished parts and the fixes be merged into `feature/booking`? | yes; the owner did it by hand | owner | 2026-12-13 |
 | GO-1 | Does the build in the plan start? | yes, with at most 4 agents at once | owner | 2026-12-13 |
 | TECH-1 | What is the app built with? | (a) Node with its built-in database, as little else as possible | owner | 2026-12-13 |
 | TIME-1 | How long is a table kept for one booking? | (b) by group size: 1-2 guests 1.5 hours, 3-4 guests 2 hours, 5 or more 2.5 hours | owner | 2026-12-13 |
@@ -23,6 +27,26 @@ Every decision has a code, which is never used twice. The owner's words stay wor
 | BK-1 | Is a booking confirmed at once, or does the host accept it first? | (c) at once up to 7 guests, the host accepts 8 or more | owner | 2026-12-13 |
 
 ## Decisions
+
+## MRG-2: merge the first version into `main`?
+**Background.** The question named branch `booking-last`, tip d6347cc, 61 files (the app, its tests and its notes), 108 tests passed, no conflicts. It also said that the address setting and the last fixes were checked by their builders only, that no real iPhone, Safari or tunnel was tried, and that it isn't ready for real guests.
+**Decided: yes, by the owner, 2026-12-14:** "looked at it, like it. merge"
+Ops' merge was refused by the permission check, so the owner ran it by hand: bb9e195.
+
+## ADDR-1: can the owner open the app on a phone through an address of their own?
+**Background.** The server answers only to `localhost` and `127.0.0.1` and refuses every other address, as a protection against other sites.
+**Decided: yes, as a setting, by the owner, 2026-12-13:** "and i want to open it on my phone through my own address. make that a setting, extra addresses in an env variable, keep the protection for everything else"
+Main chat's reading: the app accepts exactly the addresses named in the variable, and still listens on this Mac only; the owner's address has to lead to it. This loosens the setup rule "Everything stays on this computer" for opening the app, not for texts or e-mails.
+
+## PACE-1: how many rounds of checks and fixes?
+**Background.** The blind review and its fixes were done, the walker was still to come.
+**Decided: one, by the owner, 2026-12-13:** "one round of checks and fixes is enough, the rest goes on a list, its getting slow."
+Main chat's reading: the walker tries the combined app once, beside the other work. Only what stops a booking or the host's evening is fixed before the owner looks; everything else goes into the backlog. Becomes a rule in `AGENTS.md`.
+
+## MRG-1: may the finished parts and the fixes be merged into `feature/booking`?
+**Background.** Ops' merge was refused, so the main chat asked. `main` isn't touched; it gets its own question.
+**Decided: yes, by the owner, 2026-12-13:** "yes that was me, your merge got refused so i did it by hand. i put the fixes in too just now."
+Checked: `feature/booking` is at f27dc36 and holds all four branches.
 
 ## GO-1: does the build in `docs/factory/plans/booking.md` start?
 **Background.** The question named what would start: one agent for the base, two for the screens, one to try the app and one to check the code, about three hours; and a commit of the decisions, the mock and the plan first. The app stays on its own branch; the merge into `main` gets its own question.
