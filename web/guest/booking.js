@@ -20,7 +20,7 @@ const VIEWS = {
       ${text && html`<p>${text}</p>`}
       ${one.yoursUntil && one.state !== 'decide' && html`<p><b>The table is yours until ${one.yoursUntil}${waits && ', if the restaurant says yes'}.</b></p>`}
       ${one.windowLost && comes && html`<p class="tell late"><b>Your table has changed.</b> It isn't by the window any more: the restaurant had to move you. We're sorry. You still have a table, inside.</p>`}
-      ${one.saysLate && comes && html`<p class="tell"><b>The restaurant knows: you're about ${one.saysLate.minutes} minutes late, so here at ${one.saysLate.about}.</b> ${one.state === 'kept' ? 'We look forward to seeing you.' : "That doesn't guarantee your table. The restaurant decides."}</p>`}
+      ${one.saysLate && comes && html`<p class="tell"><b>The restaurant knows: you're coming about ${one.saysLate.minutes} minutes late, at around ${one.saysLate.about}.</b> ${one.state === 'kept' ? 'We look forward to seeing you.' : "That doesn't guarantee your table. The restaurant decides."}</p>`}
       ${waits && html`<p class="tell ask"><b>Look at this page again.</b> The answer comes here, by itself.</p>`}
       <div class="stack">${one.can.late && html`<button type="button" id="late" data-view="late">${one.saysLate ? 'Change how late I am' : "I'm running late"}</button>`}
         ${one.can.cancel && html`<button type="button" id="cancel" class="plain" data-view="cancel">${waits ? 'Take back my question' : 'Cancel booking'}</button>`}
@@ -89,7 +89,7 @@ box.addEventListener('click', event => {
   if (!button) return;
   const { view: to, late } = button.dataset;
   if (to) { view = to; refusal = ''; show(); find('h1', box).focus(); box.scrollIntoView({ block: 'nearest' }); }
-  if (late) tell('late', { minutes: Number(late) }, `The restaurant knows: you're about ${late} minutes late. That doesn't guarantee your table.`);
+  if (late) tell('late', { minutes: Number(late) }, `The restaurant knows: you're coming about ${late} minutes late. That doesn't guarantee your table.`);
   if ('cancel' in button.dataset) tell('cancel', {}, 'Your booking is cancelled.');
   if ('retry' in button.dataset) refresh();
 });

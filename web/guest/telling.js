@@ -12,7 +12,7 @@ export function telling({ now, booking: one }) {
     case 'due': return say('Expected', 'coming', `We're expecting you, ${hello}`, `We hold your table until ${held}.`);
     case 'late': return say('Expected', 'coming', `We're expecting you, ${hello}`, `We hold your table until ${held}. After that the restaurant may give it away.`);
     case 'kept': return say(`Kept until ${held}`, 'kept', 'Your table is kept a little longer', `The restaurant keeps it until ${held}.`);
-    case 'decide': return say('Not promised', 'careful', `We held your table until ${held}`, "Nobody else has it yet, but we can't promise it any more: the restaurant decides now. If you're still coming, tell us at the door.");
+    case 'decide': return say('Not promised', 'careful', `We held your table until ${held}`, "It's still yours now, but we can't promise for how long: the restaurant decides. If you're still coming, tell us at the door.");
     case 'seated': return say("You're here", 'check', `Enjoy your evening, ${hello}`, one.cameAt ? `You came at ${one.cameAt}.` : '');
     case 'left': return say('Over', 'check', `Thank you, ${hello}`, 'We hope to see you again.', OFF);
     case 'given': return say('Not held', 'gone', 'Your table is no longer held', past ? `We held it until ${held}. That evening is over now.` : `We held it until ${held} and can't promise it any more. Come anyway if you like: if a table is free, it's yours.`, { off: true, keep: !past });
