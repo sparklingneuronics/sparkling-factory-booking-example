@@ -75,3 +75,59 @@ test('the guest\'s page: a try that is still on its way can\'t become a second b
   const before = bookings(app); assert.ok((await form.book(wants({ time: '17:30' }))).page);
   assert.equal((await app.send('POST', '/api/bookings', held[0])).body.error.code, 'request_used'); assert.equal(bookings(app), before + 1);
 });
+
+// 2. NOBODY IS PROMISED A TABLE BEYOND THE TIME THEY BOOKED IT FOR
+const code = (reply: { status: number; body: any }) => (reply.status < 300 ? 'ok' : reply.body.error.code);
+const ONLY_TABLE_1 = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+const tells = async (app: App, link: string) => { const { telling } = await web('guest/telling.js'), got = (await app.send('GET', `/api/bookings/${link}`)).body, { title, text, off } = telling(got); return { all: `${title}. ${text}`, off, booking: got.booking }; };
+
+test('keep never reaches past the booked time, and both sides read the same time', async t => {
+  const app = await openApp(t, '17:00'); app.block(ONLY_TABLE_1);
+  const one = await app.book({ time: '17:30' });           // theirs until 19:00
+  app.setTime('18:55'); assert.equal((await app.seen(one.id)).keepUntil, '19:00');
+  assert.match((await app.act(one.id, 'keep')).body.done.message, /^Table 1 is kept until 19:00\.$/);
+  assert.deepEqual([(await app.seen(one.id)).heldUntil, (await app.guest(one.link)).heldUntil], ['19:00', '19:00']);
+  assert.match((await tells(app, one.link)).all, /until 19:00/);
+  assert.deepEqual((await app.book({ time: '19:00', name: 'Nora Vance' })).tables, [1]);
+  app.setTime('19:00'); assert.equal((await app.seen(one.id)).state, 'decide', 'kept, and over when it was said');
+  const early = await app.book({ time: '20:00', day: '2026-12-19' }); app.setTime('20:20', '2026-12-19');
+  assert.equal((await app.seen(early.id)).keepUntil, '20:30', 'ten minutes when there is time');
+});
+test('the booked time is over and nobody came: no keep, no move, true words for both, and the host can close it', async t => {
+  const app = await openApp(t, '17:00'); app.block(ONLY_TABLE_1);
+  const one = await app.book({ time: '17:30', wish: 'window' });
+  app.setTime('18:59'); assert.match((await tells(app, one.link)).all, /still yours/);
+  app.setTime('19:02'); const nora = await app.door(2, 'Nora Vance'); assert.equal(code(await app.act(nora, 'seat', { tables: [1] })), 'ok');
+  app.setTime('19:05'); const seen = await app.seen(one.id);
+  assert.deepEqual([seen.state, seen.timeOver, seen.keepUntil, seen.stillTakenBy, seen.moveTo], ['decide', true, null, null, []]);
+  assert.deepEqual(Object.entries(seen.can).filter(([, can]) => can).map(([name]) => name), ['give'], 'closing it is what is left');
+  assert.deepEqual([code(await app.act(one.id, 'keep')), code(await app.act(one.id, 'move', { tables: [2] })), code(await app.act(one.id, 'arrived'))], ['time_over', 'time_over', 'time_over']);
+  const { sums } = await app.evening(); assert.deepEqual([sums.toCome, sums.seated, sums.guests], [9, 2, 11], 'the nine blocked ones; nobody waits for these two any more');
+
+  const said = await tells(app, one.link);
+  assert.ok(!/still yours|kept|is yours now|we hold/i.test(said.all), said.all); assert.match(said.all, /We held your table until 17:45/); assert.equal(said.off, true);
+  assert.deepEqual([said.booking.timeOver, said.booking.yoursUntil, said.booking.byWindow, said.booking.windowLost, said.booking.can.late], [true, null, null, false, false]);
+
+  assert.equal(code(await app.act(one.id, 'give')), 'ok');
+  assert.deepEqual([(await app.seen(one.id)).state, (await app.seen(one.id)).can.undo, (await app.seen(nora)).state], ['given', false, 'seated']);
+  assert.equal(code(await app.act(one.id, 'here')), 'ok', 'and if they come after all, they can wait for another table');
+});
+test('a group of 8 that nobody answered: after their time only "no" is possible, and the guest is told', async t => {
+  const app = await openApp(t), one = await app.book({ people: 8, time: '19:30' });
+  app.setTime('21:59'); assert.deepEqual([(await app.seen(one.id)).can.answer, (await app.seen(one.id)).can.yes], [true, true]);
+  app.setTime('22:00');
+  assert.deepEqual([(await app.seen(one.id)).can.answer, (await app.seen(one.id)).can.yes, code(await app.act(one.id, 'yes'))], [true, false, 'time_over']);
+  const said = await tells(app, one.link); assert.match(said.all, /nobody answered/i); assert.ok(!/says yes or no/.test(said.all));
+  assert.equal(code(await app.act(one.id, 'no')), 'ok');
+});
+
+// 3. A LATE YES
+test('a yes after the booked time holds the table for 15 minutes from the yes, within the booked time', async t => {
+  const app = await openApp(t), [one, two] = [await app.book({ people: 8, time: '19:30' }), await app.book({ people: 8, time: '19:30' })];
+  app.setTime('19:46'); assert.equal(code(await app.act(one.id, 'yes')), 'ok');
+  const seen = await app.seen(one.id); assert.deepEqual([seen.state, seen.heldUntil, seen.can.arrived, seen.can.give, seen.until], ['late', '20:01', true, false, '22:00']);
+  assert.match((await tells(app, one.link)).all, /We hold your table until 20:01/);
+  app.setTime('20:00'); assert.equal((await app.seen(one.id)).state, 'late'); app.setTime('20:01'); assert.equal((await app.seen(one.id)).state, 'decide');
+  app.setTime('21:50'); await app.act(two.id, 'yes'); assert.equal((await app.seen(two.id)).heldUntil, '22:00');
+  const early = await app.book({ people: 8, time: '19:30', day: '2026-12-19' }); await app.act(early.id, 'yes'); assert.equal((await app.guest(early.link)).heldUntil, '19:45', 'a yes in time changes nothing');
+});

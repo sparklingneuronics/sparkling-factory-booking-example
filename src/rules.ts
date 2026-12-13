@@ -38,6 +38,12 @@ export function stateOf(one: Booking, now: Minute): State {
   return now < one.start_min ? 'booked' : now - one.start_min < settings.late.amberAfter ? 'due' : 'late';
 }
 
+// The time they booked is over and nobody came, or nobody answered: there's no table to promise any more, and others may have it.
+export const timeOver = (one: Booking, now: Minute) => ['asked', 'booked'].includes(one.status) && now >= one.until;
+// Holding a table longer never reaches past the time it was booked for.
+const holdFor = (one: Booking, now: Minute, minutes: number) => Math.min(now + minutes, one.until);
+export const keptUntil = (one: Booking, now: Minute) => holdFor(one, now, settings.late.keepMore);
+
 // What stands in the way of an action now: null if it's possible. The screens' `can` and the actions themselves both ask here.
 type Why = (one: Booking, room: Room) => Refusal | null;
 const is = (one: Booking, room: Room, ...states: State[]) => states.includes(stateOf(one, room.now));
@@ -48,7 +54,7 @@ function wrongMoment(one: Booking, room: Room): Refusal {
   };
   return no('not_possible', words[state] ?? "That isn't possible for this booking now.", { state });
 }
-export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' | 'move' | 'answer' | 'seat' | 'late' | 'cancel', Why> = {
+export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' | 'move' | 'answer' | 'yes' | 'seat' | 'late' | 'cancel', Why> = {
   arrived: (one, room) => {
     if (one.status !== 'booked' || is(one, room, 'over')) return wrongMoment(one, room);
     if (room.now < one.start_min - settings.host.seatEarly) return no('too_early', `They're booked for ${timeOf(one.start_min)}. They can be seated from ${timeOf(one.start_min - settings.host.seatEarly)}.`);
@@ -57,7 +63,7 @@ export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' 
     if (room.now < one.start_min && !room.isFree(one.tables, room.now, one.start_min, one.id)) return no('table_taken', `${capital(tablesText(one.tables))} ${one.tables.length > 1 ? "aren't" : "isn't"} free yet.`);
     return null;
   },
-  keep: (one, room) => (is(one, room, 'decide') ? null : is(one, room, 'booked', 'due', 'late') ? no('still_held', `This table is held until ${timeOf(one.held_until)} anyway.`) : wrongMoment(one, room)),
+  keep: (one, room) => (is(one, room, 'decide') ? (timeOver(one, room.now) ? no('time_over', `They booked this table until ${timeOf(one.until)}, so it can't be kept any longer. "Give away" closes the booking.`) : null) : is(one, room, 'booked', 'due', 'late') ? no('still_held', `This table is held until ${timeOf(one.held_until)} anyway.`) : wrongMoment(one, room)),
   give: (one, room) => (is(one, room, 'decide') ? null
     : is(one, room, 'booked', 'due', 'late', 'kept') ? no('still_held', `The guests were told that this table is held until ${timeOf(one.held_until)}.`) : wrongMoment(one, room)),
   undo: (one, room) => {                                   // UNDO-1
@@ -67,8 +73,9 @@ export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' 
   },
   here: (one, room) => (one.status === 'given' && one.evening === eveningOf(room.now) ? null : no('not_possible', 'This is for guests whose table was given away this evening.', { state: stateOf(one, room.now) })),
   left: (one, room) => (one.status === 'seated' ? null : wrongMoment(one, room)),
-  move: (one, room) => (one.status === 'booked' && !is(one, room, 'over') ? null : wrongMoment(one, room)),
+  move: (one, room) => (one.status !== 'booked' || is(one, room, 'over') ? wrongMoment(one, room) : timeOver(one, room.now) ? no('time_over', 'The time of this booking is over.') : null),
   answer: (one, room) => (is(one, room, 'asked') ? null : one.status === 'asked' ? wrongMoment(one, room) : no('answered', 'This group has its answer, or has taken the question back.', { state: stateOf(one, room.now) })),
+  yes: (one, room) => why.answer(one, room) ?? (timeOver(one, room.now) ? no('time_over', `They asked for a table until ${timeOf(one.until)}, and that time is over. Only "no" is possible now.`) : null),
   seat: (one, room) => ((one.status === 'waiting' || (one.status === 'given' && one.door_since !== null)) && one.evening === eveningOf(room.now) ? null : no('not_possible', "They aren't waiting at the door.", { state: stateOf(one, room.now) })),
   late: (one, room) => {                                   // as in the mock: only on the day, and not after the 15 minutes
     if (is(one, room, 'decide')) return no('too_late', "We can't promise your table any more. If you're still coming, tell us at the door.");
@@ -247,7 +254,7 @@ export const hostActions = {
   keep: (one, { db, ms, now, room }) => {
     if (stateOf(one, now) === 'kept') return { already: `${capital(tablesText(one.tables))} ${isAre(one.tables)} kept until ${timeOf(one.held_until)} already.` };
     must(why.keep(one, room));
-    const until = now + settings.late.keepMore;
+    const until = keptUntil(one, now);
     set(db, one.id, { held_until: until, kept: 1 });
     note({ db, ms }, one.id, 'host', 'keep', `until ${timeOf(until)}`);
     return `${capital(tablesText(one.tables))} ${isAre(one.tables)} kept until ${timeOf(until)}.`;
@@ -318,10 +325,11 @@ export const hostActions = {
     note({ db, ms }, one.id, 'host', 'move', `${tablesText(one.tables)} to ${tablesText(tables)}`);
     return `Moved from ${tablesText(one.tables)} to ${tablesText(tables)}.`;
   },
-  yes: (one, { db, ms, room }) => {
+  yes: (one, { db, ms, now, room }) => {
     if (one.status === 'booked' && one.people > settings.groups.atOnceUpTo) return { already: 'The answer was yes already.' };
-    must(why.answer(one, room));
-    set(db, one.id, { status: 'booked' });                 // its tables were pencilled in, so a yes is always possible (BK-1)
+    must(why.yes(one, room));
+    // Its tables were pencilled in, so a yes is always possible (BK-1). After a late yes they get their 15 minutes too, from now.
+    set(db, one.id, { status: 'booked', held_until: Math.max(one.held_until, holdFor(one, now, settings.late.heldFor)) });
     note({ db, ms }, one.id, 'host', 'yes', tablesText(one.tables));
     return `You said yes. ${capital(tablesText(one.tables))} ${isAre(one.tables)} theirs, and the answer is on their booking page.`;
   },
