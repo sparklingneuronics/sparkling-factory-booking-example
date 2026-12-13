@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Your booking · The Restaurant</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/shared/look.css">
+  <link rel="stylesheet" href="/guest/guest.css">
+  <script type="module" src="/guest/booking.js"></script>
+</head>
+<body class="guest">
+  <header class="front"><img src="/guest/room.svg" alt=""><div><p class="brand">The Restaurant</p></div></header>
+  <main>
+    <p id="said" class="heard" role="status"></p>
+    <div class="page">
+      <section class="box" id="booking" tabindex="-1"><p class="soft">One moment...</p></section>
+      <section class="box" id="keep" hidden>
+        <div id="facts" class="parts"></div>
+        <div class="tell" id="link-box">
+          <p><b>Keep this page.</b> We send no texts and no emails: any news is here.</p>
+          <div class="link"><span id="link"></span><button type="button" id="copy">Copy link</button></div>
+          <p id="by-hand" hidden>Copying didn't work here. The link is marked: copy it by hand.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Tonight · The Restaurant</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/shared/look.css">
+  <link rel="stylesheet" href="/host/host.css">
+  <script type="module" src="/host/evening.js"></script>
+</head>
+<body class="host">
+  <div class="top" id="top">
+    <p class="practice" id="practice" hidden></p>
+    <header>
+      <h1 class="brand">The Restaurant<small class="soft" id="day"></small></h1>
+      <p class="sums num" id="sums"></p>
+      <button class="jump" id="jump" hidden></button>
+      <p class="clock"><span id="clock"></span><small id="clock-note" hidden></small></p>
+      <button class="out" id="sign-out">Sign out</button>
+    </header>
+    <div class="slot" id="news"></div>
+  </div>
+  <p class="hush" id="aloud" role="status"></p>
+  <main class="page">
+    <div class="box list" id="list">
+      <div class="headline"><h2 id="needs-title" tabindex="-1">One moment...</h2><button id="add" aria-expanded="false" aria-controls="adding" hidden>Add people at the door</button></div>
+      <form class="adding field" id="adding" novalidate hidden>
+        <label>Name<input id="door-name" autocomplete="off" aria-describedby="door-problem"></label>
+        <div class="field"><h3 id="door-many">How many people?</h3><div class="seg" id="door-people" role="group" aria-labelledby="door-many"></div></div>
+        <p class="tell stop" id="door-problem" role="alert" hidden></p>
+        <button class="main" id="door-add">Put on the list</button>
+      </form>
+      <div class="stack-wide" id="needs"></div>
+      <section aria-labelledby="evening-title"><h2 id="evening-title">The evening</h2><div class="rows" id="evening"></div></section>
+    </div>
+    <section class="box map" aria-labelledby="room-title"><div class="headline"><h2 id="room-title">The room</h2><p class="soft num" id="room-time"></p></div><div class="room" id="room"></div><div class="legend" id="legend" aria-label="What the colours mean" role="group"></div></section>
+  </main>
+</body>
+</html>

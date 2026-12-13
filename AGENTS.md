@@ -5,10 +5,10 @@
 
 - **What it is, and for whom:** a small booking app for a restaurant: guests book a table on their phone, and the host sees the evening's tables on a computer
 - **Main branch:** `main`
-- **Start it:** nothing yet, the first build fills this in. Use ports 8500-8519, listening on this Mac only, then open `http://localhost:8500`
-- **Check it:** nothing yet, the first build fills this in
-- **A job's own database:** nothing yet: a job that needs one stops and asks
-- **How people use it:** guests on a phone (iPhone size), the host on a laptop; the owner looks at both on this Mac. **How an agent can use it:** `agent-browser`, sound off, in its own session, closing only that one; made-up guests and a test host account come with the first build
+- **Start it:** `npm run db:new` once, then `npm start`; on another port `PORT=8501 npm start`. A made-up busy Friday instead: `npm run db:new -- --evening`, then `PRACTICE=1 PRETEND_NOW=2026-12-18T20:10 npm start`. Use ports 8500-8519, listening on this Mac only, then open `http://localhost:8500`, the host's side at `http://localhost:8500/host`; to open it through other addresses too, name them in full: `EXTRA_ADDRESSES="https://tables.example.com" npm start`
+- **Check it:** `npm test`, and `npm run check` for the types (after `npm ci` once in a new worktree)
+- **A job's own database:** `npm run db:new` makes one in the job's own worktree, in `data/`, which git ignores; `npm run db:drop` removes it
+- **How people use it:** guests on a phone (iPhone size), the host on a laptop; the owner looks at both on this Mac. **How an agent can use it:** `agent-browser`, sound off, in its own session, closing only that one; the test host's password is in `data/host-password.txt` in the worktree, and the made-up guests' links, with `--evening`, in `data/guest-links.txt`
 - **Off limits without a yes:** the other apps running on this Mac (ports 4000, 4207, 4503, 4616, 5173-5199, 5307, 5432, 5440, 8321) and their databases, real guest data, folders outside this project
 - **A mistake really hurts in:** guests' personal data (names, phone numbers, notes such as allergies; only the host sees the full list), and the bookings (double-booked or lost)
 - **After a merge:** nothing, there's no remote
@@ -35,6 +35,8 @@ The owner's corrections, newest first. They win over the plugin's way of working
 
 | Date | Rule | Why |
 |---|---|---|
+| 2026-12-13 | One round of checks and fixes, then the owner looks; what's left goes on the list in docs/factory/backlog.md | The owner: "its getting slow" |
+| 2026-12-13 | Never more than 4 agents at once | The owner, with the go for the build: "max 4 agents at once" |
 | 2026-12-13 | Everything stays on this computer: no real texts or emails to anybody | The owner's rule at setup |
 | 2026-12-13 | No payments | The owner's rule at setup |
 | 2026-12-13 | Never put the project's or any plugin's name into a web search | The owner's rule at setup |
