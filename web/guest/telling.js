@@ -24,6 +24,7 @@ export function telling({ now, booking: one }) {
   }
 }
 export function tableWords(one) {
+  if (one.state === 'asked') return 'None yet: the restaurant answers first';       // some are pencilled in, but that sounds like a promise
   if (one.windowLost) return 'Inside, not by the window';
   if (one.wish === 'window') return one.twoTables ? 'By the window, two tables pushed together' : 'By the window, held for you';
   return one.twoTables ? 'Two tables, pushed together' : 'Anywhere: we picked one that fits';

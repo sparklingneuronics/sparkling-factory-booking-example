@@ -41,6 +41,7 @@ function choices() {
   const day = dayIn(free, chosen), slot = slotIn(free, chosen), { time } = chosen, small = fitsWindow(free, chosen), nothing = !day.times.some(one => one.any);
   const near = time && small && !slot?.window ? windowTimes(free, chosen, time) : [];
   const atWindow = !small ? `Window tables seat up to ${free.windowSeats}` : !time ? 'Choose a time first' : slot?.window ? `Free at ${time}` : `Full at ${time}`;
+  const anywhere = small ? 'We pick the table' : chosen.people > free.limits.atOnceUpTo ? 'We look for room' : 'We find the room';
   return html`
     ${group('people', 'How many people?', '', html`<div class="four">${Array.from({ length: free.limits.people }, (_, i) => choice('people', i + 1, i + 1))}</div>
       <p class="soft">More than ${free.limits.people}? Please ${callUs(free.phone)}.</p>`)}
@@ -49,7 +50,7 @@ function choices() {
       <div class="times num">${day.times.map(one => choice('time', one.time, html`${one.time}${one.window && html` ${icon('window')}`}`, one.any, one.time + (one.window ? ', window table free' : one.any ? '' : ', not free')))}</div>
       ${lost && html`<p class="tell late above"><b>${lost.text}</b></p>`}
       ${nothing && html`<p class="tell">Nothing is free for ${people(chosen.people)} on ${dayName(chosen.day)}${day.day === free.now.day && ' any more'}. Please try another day.</p>`}`)}
-    ${group('wish', 'Where?', '', html`<div class="where">${choice('wish', 'window', html`By the window<small>${atWindow}</small>`, !!slot?.window, `By the window. ${atWindow}`)}${choice('wish', 'any', html`Anywhere<small>${small ? 'We pick the table' : 'We find the room'}</small>`, true, `Anywhere. ${small ? 'We pick the table' : 'We find the room'}`)}</div>
+    ${group('wish', 'Where?', '', html`<div class="where">${choice('wish', 'window', html`By the window<small>${atWindow}</small>`, !!slot?.window, `By the window. ${atWindow}`)}${choice('wish', 'any', html`Anywhere<small>${anywhere}</small>`, true, `Anywhere. ${anywhere}`)}</div>
       ${near.length > 0 && html`<div class="stack">${near.map(one => jump('near', { time: one.time, wish: 'window' }, `${one.time} by the window`))}</div>`}`)}`;
 }
 function summary() {
@@ -57,7 +58,7 @@ function summary() {
   return html`
     ${lost && html`<div class="tell late stack"><p><b>${lost.text}</b>${others.length > 0 && ' Still free:'}</p>${others.map(one => jump('instead', one, `${one.time}${one.wish && (one.wish === 'window' ? ', by the window' : ', anywhere')}`))}</div>`}
     ${asks && html`<p class="tell ask"><b>For ${chosen.people} people the restaurant says yes or no first.</b> The answer comes on your booking page, not by text or email.</p>`}
-    <div class="tell stack"><p><b>We hold your table for ${free.heldForMinutes} minutes${slot && `, until ${slot.heldUntil}`}.</b> After that the restaurant may give it away. If you're late, say so on your booking page.</p>
+    <div class="tell stack"><p><b>${asks ? 'If the restaurant says yes, we' : 'We'} hold your table for ${free.heldForMinutes} minutes${slot && `, until ${slot.heldUntil}`}.</b> After that the restaurant may give it away. If you're late, say so on your booking page.</p>
       ${slot && html`<p><b>The table is yours until ${slot.yoursUntil}${asks && ', if the restaurant says yes'}.</b></p>`}</div>
     <p class="num"><b>${dayName(chosen.day)}${chosen.time && `, ${chosen.time}`}</b><br>${people(chosen.people)}${chosen.wish && (chosen.wish === 'window' ? ', by the window' : ', anywhere')}</p>
     ${problem ?? (away && html`<p class="tell stop">${away}</p>`)}`;
@@ -105,7 +106,7 @@ form.addEventListener('click', async event => {
   lost = tidy(free, chosen, true);
   show();
   const slot = slotIn(free, chosen);
-  say(lost?.text ?? (slot && set !== 'wish' ? `${slot.time}. ${slot.window ? 'A window table is free.' : 'No window table is free.'} The table is yours until ${slot.yoursUntil}.` : ''));
+  say(lost?.text ?? (slot && set !== 'wish' ? `${slot.time}. ${slot.window ? 'A window table is free.' : 'No window table is free.'} The table is yours until ${slot.yoursUntil}${chosen.people > free.limits.atOnceUpTo ? ', if the restaurant says yes' : ''}.` : ''));
 });
 form.addEventListener('input', event => {
   const { name } = event.target;

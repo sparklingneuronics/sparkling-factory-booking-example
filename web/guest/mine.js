@@ -16,8 +16,8 @@ export const forget = link => { const known = links(); if (known.includes(link))
 // Forgotten only when the server says that there's no such booking (by its code: a 404 can also come from something in between), or when it's finished and its day is past.
 export const unknown = error => error.code === 'not_found';
 export const past = answer => !telling(answer).keep && answer.now.day > answer.booking.day;
-// Shown is what news may still come for, and a "no" to a group of 8: we send no messages, so this is the only way they learn of it.
-const matters = answer => telling(answer).keep || answer.booking.state === 'declined';
+// Shown is what news may still come for, and a group of 8 that got a "no" or no answer in time: we send no messages, so this is the only way they learn of it.
+const matters = answer => telling(answer).keep || answer.booking.state === 'declined' || (answer.booking.state === 'asked' && answer.booking.timeOver);
 
 const newest = new Map();                                  // what the server said last, by link, for as long as the page is open
 // What to show above the form: the bookings that still matter, by date. `old`: how it stood before the connection was lost. `hidden`: there's one we know nothing about yet.
