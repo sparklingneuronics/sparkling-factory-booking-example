@@ -28,6 +28,9 @@
   .days button:is(*, :first-child, :last-child) { margin: 0; border-radius: var(--r-small); }
 }
 
+/* a telephone number: easy to hit with a finger, also inside a sentence */
+.call { padding: 12px 0; font-weight: 600; white-space: nowrap; }
+
 /* the booking */
 .link { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 14px; }
 .link span { min-width: 0; overflow-wrap: anywhere; }

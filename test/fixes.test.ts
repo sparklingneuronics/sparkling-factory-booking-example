@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase, openDatabase } from '../src/database.ts';
@@ -178,5 +178,40 @@ test('something copied along after the link leads to the right page, whether the
   const app = await openApp(t), { link } = await app.book();
   for (const to of [link, 'x'.repeat(32)]) for (const more of ['.', ',', '..', ')', '/', '%20', '%E2%80%9D', '.%20See%20you']) {
     const { status, headers, text } = await app.send('GET', `/b/${to}${more}`); assert.deepEqual([status, headers.location, text], [303, `/b/${to}`, ''], more);
+  }
+});
+
+// 7. A CONNECTION THAT NEVER ANSWERS
+test('a call gives up after ten seconds and reads as "no connection", also when the answer stops halfway', async t => {
+  const { get, post, ApiError } = await web('shared/api.js'), real = globalThis.fetch; t.after(() => { globalThis.fetch = real; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const soon = () => new Promise<void>(done => setImmediate(done));
+  const ended = (signal: AbortSignal) => new Promise<never>((_, fail) => signal.addEventListener('abort', () => fail(signal.reason)));
+  for (const [name, fetched] of Object.entries<(path: string, options: { signal: AbortSignal }) => unknown>({
+    'nothing comes': (_, { signal }) => ended(signal),
+    'only the beginning comes': (_, { signal }) => Promise.resolve({ ok: true, status: 201, json: () => ended(signal) }),
+  })) for (const call of [() => get('/api/times?people=2'), () => post('/api/bookings', {})]) {
+    globalThis.fetch = fetched as unknown as typeof fetch;
+    const errors: any[] = []; void call().catch((error: unknown) => { errors.push(error); });
+    await soon(); t.mock.timers.tick(9_900); await soon(); assert.equal(errors.length, 0, `${name}: it waits`);
+    t.mock.timers.tick(200); await soon();
+    const [error] = errors; assert.ok(error instanceof ApiError, name); assert.deepEqual([error.status, error.code, error.message], [0, 'offline', "We can't reach the restaurant just now. Please try again in a moment."]);
+  }
+  globalThis.fetch = (async () => { throw new TypeError('terminated'); }) as typeof fetch; await assert.rejects(get('/'), { code: 'offline' });
+  globalThis.fetch = (async () => ({ ok: true, status: 201, json: async () => { throw new TypeError('terminated'); } })) as unknown as typeof fetch; await assert.rejects(post('/'), { code: 'offline' }, 'the connection broke in the middle');
+  globalThis.fetch = (async () => new Response('<h1>Hotel Wi-Fi</h1>')) as typeof fetch; await assert.rejects(post('/'), { code: 'broken' }, 'not our answer');
+  globalThis.fetch = (async () => Response.json({ fine: true })) as typeof fetch; assert.deepEqual(await get('/'), { fine: true });
+});
+
+// 8. "PLEASE CALL US", with a number
+test('the guest\'s pages get the telephone number from the settings, and show it as a link to call', async t => {
+  const app = await openApp(t), { settings } = await import('../src/settings.ts'), { callUs } = await web('guest/parts.js'), { link } = await app.book();
+  assert.equal(settings.phone, '020 7946 0100');
+  for (const body of [(await app.send('GET', '/api/times?people=2')).body, (await app.send('GET', `/api/bookings/${link}`)).body, (await app.tryBook({ people: 9 })).body.error, (await app.send('GET', `/api/bookings/${'x'.repeat(32)}`)).body.error]) assert.equal(body.phone, settings.phone);
+  assert.equal(callUs('020 7946 0100').text, 'call us on <a class="call" href="tel:02079460100">020 7946 0100</a>');
+  assert.match(callUs('+44 (0)20 "x').text, /href="tel:\+44020"/);
+  for (const file of ['book.js', 'booking.js', 'not-found.js', 'not-found.html', 'index.html', 'booking.html']) {
+    const text = readFileSync(new URL(`../web/guest/${file}`, import.meta.url), 'utf8');
+    assert.ok(!/\bcall us\b/i.test(text), `${file} says to call without callUs()`);
   }
 });

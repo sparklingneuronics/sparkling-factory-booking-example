@@ -3,7 +3,7 @@ import { get, keepFresh } from '../shared/api.js';
 import { $, find, html, tapped } from '../shared/html.js';
 import { dateOf, dayName, people, shortDay } from '../shared/words.js';
 import { dayIn, fitsWindow, instead, slotIn, tidy, windowTimes } from './choices.js';
-import { icon, say, trouble, update } from './parts.js';
+import { callUs, icon, say, trouble, update } from './parts.js';
 import { oneBooking } from './sending.js';
 
 const form = $('form'), chosen = { people: 2, day: '', time: '', wish: '' };
@@ -38,7 +38,7 @@ function choices() {
   const atWindow = !small ? `Window tables seat up to ${free.windowSeats}` : !time ? 'Choose a time first' : slot?.window ? `Free at ${time}` : `Full at ${time}`;
   return html`
     ${group('people', 'How many people?', '', html`<div class="four">${Array.from({ length: free.limits.people }, (_, i) => choice('people', i + 1, i + 1))}</div>
-      <p class="soft">More than ${free.limits.people}? Please call us.</p>`)}
+      <p class="soft">More than ${free.limits.people}? Please ${callUs(free.phone)}.</p>`)}
     ${group('day', 'Which day?', dayName(chosen.day), html`<div class="seg days">${free.days.map(one => choice('day', one.day, html`<small>${one.open ? shortDay(one.day, free.now.day) : 'Closed'}</small>${dateOf(one.day)}`, one.open, dayName(one.day) + (one.open ? '' : ', closed')))}</div>`)}
     ${group('time', 'What time?', day.times.some(one => one.window) && html`${icon('window')} window table free`, html`
       <div class="times num">${day.times.map(one => choice('time', one.time, html`${one.time}${one.window && html` ${icon('window')}`}`, one.any, one.time + (one.window ? ', window table free' : one.any ? '' : ', not free')))}</div>
@@ -113,7 +113,7 @@ function refused({ unsure, arrived: earlier, refused: no }, input) {
       <a class="button" href="${earlier.page}">See that booking</a><button type="button" id="another" data-set="another">Book this one as well</button>`);
   }
   if (no.error.fields) { wrong = no.error.fields; return; }
-  return load().then(() => { if (!lost) tell(no.message); });      // somebody was faster: load() says what was lost, and what's still free
+  return load().then(() => { if (!lost) tell(no.message, no.error.phone && html`<p>Please ${callUs(no.error.phone)}.</p>`); });      // somebody was faster: load() says what was lost, and what's still free
 }
 function focusFirstWrong() {
   const field = ['people', 'day', 'time', 'wish', 'name', 'phone', 'note'].find(one => one in wrong);

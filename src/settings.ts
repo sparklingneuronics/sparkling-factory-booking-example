@@ -1,6 +1,7 @@
 // What the restaurant has decided, in one place. Change it here and restart; nothing else repeats these numbers.
 export const settings = {
   restaurant: 'The Restaurant',
+  phone: '020 7946 0100',                                 // MADE UP, nobody answers there. Put in the real one before real guests use the app
 
   opening: {
     first: '17:30', last: '21:30', everyMinutes: 30,     // when a booking can start

@@ -16,7 +16,7 @@ Files are served straight from the folder (css, js, svg, png, jpg, webp): change
 
 - `look.css`: the mock's colours, type and corners, light and dark; `.box`, `.page`, `.stack`, `.field`, `.seg`, `.facts`, `.tell` (`.late`, `.stop`, `.ask`), `button.main/.stop/.plain`, `.chip` and `.is-<state>` for every state below.
 - `html.js`: `` html`<p>${name}</p>` `` **escapes everything put into it**; show it with `draw(element, html`...`)`. Never build HTML from strings in another way: names and notes are whatever somebody typed. Also `$(id)`, `find(selector)`, `tapped(event, selector)`.
-- `api.js`: `get(path)`, `post(path, input)`, `newRequestId()`, and `keepFresh(work, seconds)`, which calls `work` now, every few seconds, and when somebody comes back to the page. Refusals arrive as `ApiError` with `status`, `code`, `message`, `error` (everything in `error`) and `evening`.
+- `api.js`: `get(path)`, `post(path, input)`, `newRequestId()`, and `keepFresh(work, seconds)`, which calls `work` now, every few seconds, and when somebody comes back to the page. It waits 10 seconds for an answer, then it's an `ApiError` with `status` 0 and `code` `offline`, as without a connection: what was sent may still have arrived. Refusals arrive as `ApiError` with `status`, `code`, `message`, `error` (everything in `error`) and `evening`.
 - `words.js`: `dayName('2026-12-18')` is "Friday 18 December"; `shortDay`, `dateOf`, `count`, `people`.
 
 ## Rules for every call
@@ -73,7 +73,7 @@ Everything for the booking page: the seven days with their times, for this many 
 
 ```json
 {
-  "now": { "day": "2026-12-18", "time": "20:16" }, "restaurant": "The Restaurant", "people": 2, "needsAnswer": false,
+  "now": { "day": "2026-12-18", "time": "20:16" }, "restaurant": "The Restaurant", "phone": "020 7946 0100", "people": 2, "needsAnswer": false,
   "limits": { "people": 8, "atOnceUpTo": 7, "name": 80, "phone": 30, "note": 300 }, "heldForMinutes": 15, "windowSeats": 4,
   "days": [
     { "day": "2026-12-18", "open": true, "times": [
@@ -88,8 +88,9 @@ Everything for the booking page: the seven days with their times, for this many 
 - `needsAnswer`: true for 8, "the restaurant says yes or no first".
 - `yoursUntil`: say it kindly before they book, "The table is yours until 22:00". Never that anybody has to leave (TIME-1).
 - `heldUntil`: how long the table waits for them if they're late.
+- `phone`: the restaurant's number, from `src/settings.ts` (made up for now). Wherever a guest's page says to call, show it with `callUs()` from `web/guest/parts.js`.
 - `windowSeats`: the biggest group that fits by the window.
-- More than 8: 409 `call_us`, "For more than 8 people, please call us."
+- More than 8: 409 `call_us`, "For more than 8 people, please call us.", with `phone`.
 
 ## POST /api/bookings
 
@@ -114,7 +115,7 @@ Everything for the booking page: the seven days with their times, for this many 
 |---|---|---|
 | `full` | no table is free then | `free` |
 | `window_full` | no window table is free then, but another one is | `free` |
-| `call_us` | more than 8 | |
+| `call_us` | more than 8 | `phone` |
 | `closed`, `past`, `too_far` | a Monday; a time that's over; more than six days from today | |
 | `request_used` | this `requestId` is a booking already, for another table | |
 
@@ -126,7 +127,7 @@ Everything for the booking page. Ask every few seconds: there are no texts and n
 
 ```json
 {
-  "now": { "day": "2026-12-18", "time": "20:16" }, "restaurant": "The Restaurant",
+  "now": { "day": "2026-12-18", "time": "20:16" }, "restaurant": "The Restaurant", "phone": "020 7946 0100",
   "booking": {
     "state": "booked", "timeOver": false, "name": "Maya Lindgren", "phone": "07700 900142", "note": "No nuts", "people": 4, "day": "2026-12-19", "time": "20:00", "needsAnswer": false,
     "wish": "window", "byWindow": true, "twoTables": false, "windowLost": false,
@@ -143,7 +144,7 @@ Everything for the booking page. Ask every few seconds: there are no texts and n
 - `yoursUntil`: `null` when there's no table, or when that time is over. Then say nothing about it.
 - `heldUntil` moves when the host keeps the table longer (`kept`), or says yes to a group of 8 only after the booked time.
 - `saysLate`: `{ "minutes": 20, "about": "20:20" }` after "I'm running late".
-- A wrong link: 404 `not_found`.
+- A wrong link: 404 `not_found`, with `phone`.
 
 ## POST /api/bookings/&lt;link&gt;/late
 

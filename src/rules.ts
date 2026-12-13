@@ -140,7 +140,7 @@ const badRequestId = (id: unknown) => (typeof id !== 'string' || !/^[0-9a-f]{32}
 const badName = (name: string) => (!/[\p{L}\p{N}]/u.test(name) ? 'Please fill in a name.' : name.length > settings.lengths.name && `${tooLong(settings.lengths.name)} for the name.`);
 export function checkPeople(people: unknown): asserts people is number {
   check({ people: (!Number.isInteger(people) || (people as number) < 1) && 'Please choose how many people.' });
-  if ((people as number) > settings.groups.most) throw no('call_us', `For more than ${settings.groups.most} people, please call us.`);
+  if ((people as number) > settings.groups.most) throw no('call_us', `For more than ${settings.groups.most} people, please call us.`, { phone: settings.phone });
 }
 function checkTables(tables: unknown, room: Room): asserts tables is Spot {
   check({ tables: (!Array.isArray(tables) || !tables.every(Number.isInteger) || !room.isSpot(tables)) && 'tables must be one table, or two that can be pushed together, such as [5, 6].' });
@@ -205,7 +205,7 @@ export function book(context: Context, input: Record<string, unknown>): Booking 
 
 export function findByLink(db: DatabaseSync, link: string): Booking {
   const one = /^[\w-]{32}$/.test(link) && load(db, 'link = ?', link)[0];
-  if (!one) throw new Refusal(404, 'not_found', "We can't find this booking. Please check the link.");
+  if (!one) throw new Refusal(404, 'not_found', "We can't find this booking. Please check the link.", { phone: settings.phone });
   return one;
 }
 function guestChange(context: Context, link: string, work: (one: Booking, moment: Moment) => void): Booking {

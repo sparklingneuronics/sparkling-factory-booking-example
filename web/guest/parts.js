@@ -27,6 +27,9 @@ export function say(text) {
   if (text) setTimeout(() => { $('said').textContent = text; }, 100);       // after the focus has moved, and also when the same words come twice
 }
 
+// Wherever a page says to call: with the number, as a link.
+export const callUs = phone => html`call us on <a class="call" href="tel:${phone.replace(/[^\d+]/g, '')}">${phone}</a>`;
+
 // Why there was no proper answer, calmly. Anything else is a fault in our own page and belongs in the console.
 export function trouble(error) {
   if (!(error instanceof ApiError)) throw error;

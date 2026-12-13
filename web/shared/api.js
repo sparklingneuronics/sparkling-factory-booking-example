@@ -7,12 +7,14 @@ export class ApiError extends Error {
     this.status = status; this.code = body?.error?.code ?? 'broken'; this.error = body?.error ?? {}; this.evening = body?.evening ?? null;
   }
 }
+const PATIENCE = 10;                                       // seconds. Then it's "no connection", although what was sent may still have arrived
 async function call(method, path, input) {
-  let reply;
+  const limit = new AbortController(), timer = setTimeout(() => limit.abort(), PATIENCE * 1000);
+  let reply, body;
   try {
-    reply = await fetch(path, { method, cache: 'no-store', ...(input === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }) });
-  } catch { throw new ApiError(0, { error: { code: 'offline', message: "We can't reach the restaurant just now. Please try again in a moment." } }); }
-  const body = await reply.json().catch(() => null);
+    reply = await fetch(path, { method, cache: 'no-store', signal: limit.signal, ...(input === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }) });
+    body = await reply.json().catch(error => { if (error instanceof SyntaxError) return null; throw error; });      // not JSON: not our answer. Anything else: the connection broke halfway
+  } catch { throw new ApiError(0, { error: { code: 'offline', message: "We can't reach the restaurant just now. Please try again in a moment." } }); } finally { clearTimeout(timer); }
   if (!reply.ok || !body) throw new ApiError(reply.status, body);
   return body;
 }

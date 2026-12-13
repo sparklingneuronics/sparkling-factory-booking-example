@@ -2,7 +2,7 @@
 import { get, keepFresh, post } from '../shared/api.js';
 import { $, find, html, tapped } from '../shared/html.js';
 import { dayName, people } from '../shared/words.js';
-import { icon, say, trouble, update } from './parts.js';
+import { callUs, icon, say, trouble, update } from './parts.js';
 import { tableWords, telling } from './telling.js';
 
 const address = `/api/bookings/${location.pathname.split('/')[2]}`, box = $('booking');
@@ -46,7 +46,7 @@ function show() {
 }
 function showWithout(error) {                              // nothing to show: a wrong link, or the very first answer didn't come
   $('keep').hidden = true;
-  update(box, error.status === 404 ? html`<h1 tabindex="-1">We don't know this link</h1><p>Perhaps a part of it got lost when it was copied. Please open the whole link once more, or call us.</p><a class="button main" href="/">Book a table</a>`
+  update(box, error.status === 404 ? html`<h1 tabindex="-1">We don't know this link</h1><p>Perhaps a part of it got lost when it was copied. Please open the whole link once more, or ${callUs(error.error.phone)}.</p><a class="button main" href="/">Book a table</a>`
     : html`<h1 tabindex="-1">We can't show your booking just now</h1><p class="tell stop">${trouble(error)} Your booking isn't lost, and we keep trying.</p><button type="button" id="retry" data-retry>Try again</button>`);
 }
 

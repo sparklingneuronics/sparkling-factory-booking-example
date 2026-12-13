@@ -17,7 +17,7 @@ export function timesView(context: Context, people: unknown) {
   checkPeople(people);
   const { now, room } = look(context), { groups, late, lengths } = settings;
   return {
-    now: clockText(now), restaurant: settings.restaurant, people, needsAnswer: people > groups.atOnceUpTo,
+    now: clockText(now), restaurant: settings.restaurant, phone: settings.phone, people, needsAnswer: people > groups.atOnceUpTo,
     limits: { people: groups.most, atOnceUpTo: groups.atOnceUpTo, name: lengths.name, phone: lengths.phone, note: lengths.note }, heldForMinutes: late.heldFor,
     windowSeats: Math.max(...room.spots.filter(spot => room.byWindow(spot)).map(spot => room.seats(spot))),
     days: freeTimes(room, people),
@@ -27,7 +27,7 @@ export function guestView(context: Context, one: Booking) {
   const { now, room } = look(context), state = stateOf(one, now), over = timeOver(one, now);
   const has = ['asked', 'booked', 'due', 'late', 'kept', 'decide', 'seated'].includes(state) && !over;      // has a table, or one pencilled in
   return {
-    now: clockText(now), restaurant: settings.restaurant,
+    now: clockText(now), restaurant: settings.restaurant, phone: settings.phone,
     booking: {
       state, timeOver: over, name: one.name, phone: one.phone, note: one.note, people: one.people, day: one.evening, time: timeOf(one.start_min), needsAnswer: one.people > settings.groups.atOnceUpTo,
       wish: one.wish, byWindow: has ? room.byWindow(one.tables) : null, twoTables: has ? one.tables.length > 1 : null, windowLost: has && promisedWindow(one) && !room.byWindow(one.tables),
