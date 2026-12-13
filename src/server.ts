@@ -18,6 +18,7 @@ const SAFE = {
   // Only our own files. Inline styles are allowed (the room's plan needs them), inline scripts aren't.
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
+const MOST = 10_000;                                        // bytes in one request
 const notFound = () => new Refusal(404, 'not_found', "There's nothing here.");
 
 export function createApp({ db, clock, port, signIn = new SignIn(db), log = line => console.error(line) }: Options): Server {
@@ -57,9 +58,10 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
     if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'json_only', 'Please send JSON.');
     const parts: Buffer[] = []; let size = 0;
     for await (const part of req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
-      if ((size += part.length) > 10_000) throw new Refusal(413, 'too_big', 'That is too much text.');
-      parts.push(part);
+      if ((size += part.length) <= MOST) parts.push(part);
+      if (size > 100 * MOST) break;                        // read to the end, so that the answer arrives; but not for ever
     }
+    if (size > MOST) throw new Refusal(413, 'too_big', 'That is too much text.');
     try {
       const input: unknown = size ? JSON.parse(Buffer.concat(parts).toString('utf8')) : {};
       if (typeof input === 'object' && input && !Array.isArray(input)) return input as Input;
