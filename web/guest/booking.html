@@ -11,9 +11,20 @@
   <script type="module" src="/guest/booking.js"></script>
 </head>
 <body class="guest">
-  <main class="page">
-    <p class="brand">The Restaurant</p>
-    <div id="booking" class="box"><p class="soft">One moment...</p></div>
+  <header class="front"><img src="/guest/room.svg" alt=""><div><p class="brand">The Restaurant</p></div></header>
+  <main>
+    <p id="said" class="heard" role="status"></p>
+    <div class="page">
+      <section class="box" id="booking" tabindex="-1"><p class="soft">One moment...</p></section>
+      <section class="box" id="keep" hidden>
+        <div id="facts" class="parts"></div>
+        <div class="tell" id="link-box">
+          <p><b>Keep this page.</b> We send no texts and no emails: any news is here.</p>
+          <div class="link"><span id="link"></span><button type="button" id="copy">Copy link</button></div>
+          <p id="by-hand" hidden>Copying didn't work here. The link is marked: copy it by hand.</p>
+        </div>
+      </section>
+    </div>
   </main>
 </body>
 </html>
