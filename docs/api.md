@@ -129,8 +129,11 @@ Everything for the booking page: the seven days with their times, for this many 
 | `full` | no table is free then | `free` |
 | `window_full` | no window table is free then, but another one is | `free` |
 | `call_us` | more than 8 | `phone` |
+| `call_for_more` | this phone number has as many coming bookings as it can have: 3, or a group of 8 that still waits for its answer (`onePhone` in `src/settings.ts`) | `phone` |
 | `closed`, `past`, `too_far` | a Monday; a time that's over; more than six days from today | |
 | `request_used` | this `requestId` is a booking already, for another table | |
+
+`call_for_more` is the same answer for both reasons and says nothing about the bookings, because anybody can type anybody's number: don't show more than its `message` and the `phone`. Numbers are compared by their digits, with or without +44. What's cancelled, declined, given away, over or here already doesn't count. The same `requestId` sent again is never refused by it.
 
 `free` lists what's still possible on that day, like `times` above: `[{ "time": "20:30", "any": true, "window": true, "heldUntil": "20:45", "yoursUntil": "22:30" }]`. It can be empty.
 

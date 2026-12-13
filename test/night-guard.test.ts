@@ -10,7 +10,9 @@ import { join } from 'node:path';
 import { createDatabase, openDatabase } from '../src/database.ts';
 import { addressesFrom, createApp } from '../src/server.ts';
 import { setPassword } from '../src/sign-in.ts';
-import { openApp, PASSWORD, type Reply } from './app.ts';
+import { plainPhone } from '../src/rules.ts';
+import { openApp, PASSWORD, type App, type Reply } from './app.ts';
+import { phone } from './phone.ts';
 
 // GUARD-1: THE SIGN-IN
 const cookies = (reply: Reply) => [reply.headers['set-cookie'] ?? []].flat();
@@ -73,6 +75,72 @@ test('at an https address the mark is Secure like the session, and it works ther
   }
   for (let i = 0; i < 5; i++) assert.equal((await tries('tables.example.com', 'wrong')).status, 401);
   for (const [host, mark] of laptops) assert.deepEqual([(await tries(host, PASSWORD)).status, (await tries(host, PASSWORD, mark)).status], [429, 200], host);
+});
+
+// GUARD-2: HOW MANY TABLES FOR ONE PHONE NUMBER
+const MAYA = '07700 900142', many = (app: App) => (app.db.prepare("SELECT count(*) AS n FROM bookings WHERE kind = 'guest'").get() as { n: number }).n;
+const days = ['2026-12-19', '2026-12-20', '2026-12-22', '2026-12-23', '2026-12-24'];
+/** Books for one number on other days, and answers with the status or the refusal's code. */
+const booksFor = (app: App) => async (more: object = {}) => { const { status, body } = await app.tryBook({ phone: MAYA, ...more }); return body.error?.code ?? status; };
+
+test('the fourth coming booking of one phone number is refused, with the number to call, and nothing about the three', async t => {
+  const app = await openApp(t), book = booksFor(app);
+  for (const day of days.slice(0, 3)) assert.equal(await book({ day }), 201);
+  const { status, body, text } = await app.tryBook({ phone: MAYA, name: 'Somebody Else', day: days[3] });
+  assert.deepEqual([status, body], [409, { error: { code: 'call_for_more', message: body.error.message, phone: '020 7946 0100' } }]); assert.match(body.error.message, /For more tables/);
+  assert.doesNotMatch(text, /Maya|900142|\b3\b|three|already|2026|December/i); assert.equal(many(app), 3);
+  assert.equal(await book({ phone: '07700 900143', day: days[3] }), 201, 'another number');
+});
+test('one unanswered group of 8 for one number; after the yes another one can be asked, and the refusal says the same as for a fourth booking', async t => {
+  const app = await openApp(t), book = booksFor(app), first = await app.book({ phone: MAYA, people: 8 });
+  const no = await app.tryBook({ phone: MAYA, people: 8, day: days[0] }); assert.equal(no.body.error.code, 'call_for_more');
+  assert.equal(await book({ day: days[0] }), 201, 'a small table is possible'); await app.act(first.id, 'yes');
+  assert.equal(await book({ people: 8, day: days[1] }), 201); assert.deepEqual((await app.tryBook({ phone: MAYA, day: days[2] })).body, no.body);
+});
+test('the same number written differently is the same number; other numbers aren\'t', async t => {
+  for (const phone of ['07700900142', '(07700) 900-142', '+44 7700 900142', '+44 (0)7700 900142', '+44 ( 0 ) 7700.900.142', '0044 7700 900142', '0044 (0)7700 900142', '+44 07700 900142', '44 7700 900142', '7700 900142', '(0)7700 900142'])
+    assert.equal(plainPhone(phone), plainPhone(MAYA), phone);
+  const others = [MAYA, '07700 900143', '07700 9001422', '+49 7700 900142', '+1 7700 900142', '+33 (0)7 70 09 00 14', '020 7946 0100', '+39 06 6982', '+39 6 6982', '0441 234 567', '123456'];
+  assert.equal(new Set(others.map(plainPhone)).size, others.length); assert.equal(plainPhone('+49 (0)170 1234567'), plainPhone('0049 170 1234567'));
+  const app = await openApp(t), book = booksFor(app);
+  for (const [i, phone] of [MAYA, '+44 (0)7700 900142', '0044 7700-900142'].entries()) assert.equal(await book({ phone, day: days[i] }), 201);
+  assert.equal(await book({ phone: '(07700) 900 142', day: days[3] }), 'call_for_more');
+});
+test('what is cancelled, declined, given away, over, or here already doesn\'t count; late guests and those the host keeps a table for do', async t => {
+  const app = await openApp(t), book = booksFor(app), tonight = async (time: string, people = 2) => app.book({ phone: MAYA, time, people });
+  const [comes, late] = [await tonight('18:00'), await tonight('18:30')], third = await app.book({ phone: MAYA, day: days[0] }); assert.equal(await book(), 'call_for_more');
+  await app.send('POST', `/api/bookings/${third.link}/cancel`, {}); const eight = await app.book({ phone: MAYA, people: 8, day: days[0] }); assert.equal(await book(), 'call_for_more');
+  await app.act(eight.id, 'no'); assert.equal(await book({ day: days[1] }), 201); assert.equal(await book({ day: days[2] }), 'call_for_more');
+  app.setTime('18:01'); await app.act(comes.id, 'arrived'); assert.equal(await book({ day: days[2] }), 201, 'they sit there');
+  app.setTime('18:46'); assert.equal((await app.guest(late.link)).state, 'decide'); assert.equal(await book({ day: days[3] }), 'call_for_more'); await app.act(late.id, 'keep'); assert.equal(await book({ day: days[3] }), 'call_for_more');
+  app.setTime('20:00'); assert.equal(await book({ day: days[3] }), 201, 'their time is over, and nobody came'); assert.equal(await book({ day: days[4] }), 'call_for_more');
+  app.setTime('12:00', days[2]); assert.equal(await book({ day: days[4] }), 201, 'the 20th is past'); assert.equal(await book({ day: days[4], time: '18:00' }), 'call_for_more', 'today\'s still counts');
+  app.setTime('21:30', days[2]); assert.equal(await book({ day: days[4], time: '18:00' }), 201);
+  const given = await openApp(t), again = booksFor(given), one = await given.book({ phone: MAYA }); for (const day of days.slice(0, 2)) await again({ day });
+  given.setTime('20:15'); assert.equal(await again({ day: days[2] }), 'call_for_more'); await given.act(one.id, 'give'); assert.equal(await again({ day: days[2] }), 201);
+});
+test('the same form sent again is never refused by it: a double tap, a lost answer, a changed note', async t => {
+  const app = await openApp(t), book = booksFor(app); for (const day of days.slice(0, 2)) await book({ day });
+  const third = app.wants({ phone: MAYA, day: days[2] }), send = (more: object = {}) => app.send('POST', '/api/bookings', { ...third, ...more });
+  const taps = await Promise.all([send(), send(), send()]); assert.deepEqual(new Set(taps.map(one => `${one.status} ${one.body.link}`)).size, 1); assert.equal(taps[0]!.status, 201);
+  for (const more of [{}, { note: 'No nuts' }, { attempt: 2, note: 'No nuts at all', name: 'Maya Lindgren-Roy' }]) assert.equal((await send(more)).status, 201);
+  assert.equal((await app.guest(taps[0]!.body.link)).note, 'No nuts at all'); assert.equal(many(app), 3); assert.equal(await book({ day: days[3] }), 'call_for_more');
+});
+test('40 tries in the same moment for one number: three bookings; and a full time is full, whoever asks', async t => {
+  const app = await openApp(t), book = booksFor(app), all = await Promise.all(Array.from({ length: 40 }, (_, i) => book({ day: days[i % 5], time: i % 2 ? '18:00' : '20:00', people: 1 + i % 7 })));
+  assert.deepEqual([201, 'call_for_more'].map(what => all.filter(one => one === what).length), [3, 37]);
+  app.block([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); assert.deepEqual([await book(), await book({ phone: '07700 900143' })], ['full', 'full']);
+});
+test('people at the door aren\'t counted', async t => {
+  const app = await openApp(t); app.setTime('18:00'); for (let i = 0; i < 5; i++) await app.act(await app.door(2), 'seat');
+  assert.equal((await app.evening()).sums.seated, 10);
+});
+test('on the page: the guest is asked kindly to call, with the number as a link, and can still take another number\'s table', async t => {
+  const app = await openApp(t), { open, typed } = phone(t, app), book = booksFor(app); for (const day of days.slice(0, 3)) await book({ day });
+  const page = await open('/'); assert.equal(await page.book('20:00'), ''); t.mock.timers.tick(200);
+  assert.match(page.words('summary'), /For more tables.* Please call us on 020 7946 0100 \./); assert.match(page.part('summary').innerHTML, /href="tel:02079460100"/); assert.match(page.part('said').textContent, /For more tables/);
+  assert.equal(many(app), 3); assert.equal(page.part('book').textContent, 'Book table');
+  typed.phone = '07700 900143'; await page.submit(); assert.match(page.place.href, /^\/b\//);
 });
 
 // THE DATA FILE

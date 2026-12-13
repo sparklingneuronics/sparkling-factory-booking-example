@@ -40,14 +40,15 @@ export async function openApp(t: TestContext, time = '12:00', day = FRIDAY) {
     req.end(data);
   });
 
-  let cookie = '';
+  let cookie = '', guests = 0;
   const app = {
     db, logs, send, socketPath,
     setTime: (to: string, on = day) => { ms = at(on, to) * 60_000; },
     waitReal: (minutes: number) => { real += minutes * 60_000; },
     signIn: async () => { cookie = String((await send('POST', '/api/host/sign-in', { password: PASSWORD })).headers['set-cookie']).split(';')[0]!; return cookie; },
     times: async (people: number, on = day) => (await send('GET', `/api/times?people=${people}`)).body.days.find((one: any) => one.day === on).times as { time: string; any: boolean; window: boolean; yoursUntil: string }[],
-    wants: (more: object = {}) => ({ requestId: newId(), name: 'Maya Lindgren', phone: '07700 900142', note: '', people: 2, day, time: '20:00', wish: 'any', ...more }),
+    // Each guest has a phone number of their own, the first one 07700 900142: one number can book only a few tables.
+    wants: (more: object = {}) => ({ requestId: newId(), name: 'Maya Lindgren', phone: `07700 ${900142 + guests++}`, note: '', people: 2, day, time: '20:00', wish: 'any', ...more }),
     tryBook: (more: object = {}) => send('POST', '/api/bookings', app.wants(more)),
     // Books, and finds out which table the app took: only the host can see that.
     book: async (more: object = {}) => {

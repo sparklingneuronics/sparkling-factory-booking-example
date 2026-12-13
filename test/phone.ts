@@ -8,10 +8,11 @@ let opened = 0;
 
 /** A phone with its own storage. `net` decides what happens to the connection, `storage` whether the browser lets pages keep anything.
  * `net.slow(method, path)` can hold a request back on its way there (`there`) or its answer on the way back (`back`), or lose the answer (`lost`).
- * Nothing opens by itself when a page sends the guest to another one: `place.href` says where to, as if the way there never ended. */
+ * `typed` is what stands in the form. Nothing opens by itself when a page sends the guest to another one: `place.href` says where to, as if the way there never ended. */
 export function phone(t: TestContext, app: App) {
   t.mock.timers.enable({ apis: ['setTimeout'] });          // the pages ask when the test says so, not every 4 seconds
   const net = { fails: '' as '' | 'offline' | 'fault' | 'other404', slow: (_method: string, _path: string): { there?: Promise<unknown>; back?: Promise<unknown>; lost?: boolean } => ({}) }, storage = { fails: '' as '' | 'blocked' | 'full' }, kept = new Map<string, string>();
+  const typed = { name: 'Maya Lindgren', phone: '07700 900142', note: 'No nuts' };
   let pending = 0;
   const store = {
     getItem: (key: string) => { if (storage.fails === 'blocked') throw new Error('SecurityError'); return kept.get(key) ?? null; },
@@ -52,7 +53,7 @@ export function phone(t: TestContext, app: App) {
     const browser: Record<string, unknown> = {
       document: { getElementById: part, querySelector: () => null, addEventListener: (_: string, work: () => void) => { comesBack.push(work); }, hidden: false, activeElement: null, title: '' },
       location: place, localStorage: store, fetch, addEventListener: (name: string, work: (event: object) => void) => { if (name === 'pageshow') shown.push(work); },
-      FormData: class { *[Symbol.iterator]() { yield* [['name', 'Maya Lindgren'], ['phone', '07700 900142'], ['note', 'No nuts']]; } },
+      FormData: class { *[Symbol.iterator]() { yield* Object.entries(typed); } },
     };
     for (const [name, value] of Object.entries(browser)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     await import(new URL(`../web/guest/${script}.js?page=${++opened}`, import.meta.url).href);
@@ -76,5 +77,5 @@ export function phone(t: TestContext, app: App) {
       opens: () => [...(part('mine').hidden ? '' : part('mine').innerHTML as string).matchAll(/href="([^"]+)"/g)].map(match => match[1]),
     };
   }
-  return { net, storage, kept, open, stored: () => [...kept.values()].join() };
+  return { net, storage, kept, open, typed, stored: () => [...kept.values()].join() };
 }

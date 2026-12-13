@@ -142,6 +142,13 @@ export function checkPeople(people: unknown): asserts people is number {
   check({ people: (!Number.isInteger(people) || (people as number) < 1) && 'Please choose how many people.' });
   if ((people as number) > settings.groups.most) throw no('call_us', `For more than ${settings.groups.most} people, please call us.`, { phone: settings.phone });
 }
+// The same phone number, however it's written: 07700 900142, +44 (0)7700 900142, 0044 7700 900142. Only for comparing, the host sees what was typed.
+// After its 0 a number from here has at most 10 digits, so a longer one that begins with the country code was typed with it.
+export function plainPhone(phone: string): string {
+  const home = settings.countryCode, all = phone.replace(/\(\s*0\s*\)/, '').replace(/\D/g, ''), digits = all.replace(/^0+/, '');
+  const whole = phone.startsWith('+') || all.startsWith('00') || (digits.startsWith(home) && digits.length > 10) ? digits : home + digits;
+  return whole.startsWith(home) ? home + whole.slice(home.length).replace(/^0+/, '') : whole;
+}
 function checkTables(tables: unknown, room: Room): asserts tables is Spot {
   check({ tables: (!Array.isArray(tables) || !tables.every(Number.isInteger) || !room.isSpot(tables)) && 'tables must be one table, or two that can be pushed together, such as [5, 6].' });
 }
@@ -160,7 +167,7 @@ export function freeTimes(room: Room, people: number) {
 }
 
 export function book(context: Context, input: Record<string, unknown>): Booking {
-  const { requestId, attempt, people, day, time, wish } = input, name = line(input.name), phone = line(input.phone), words = lines(input.note), { lengths, groups, opening, late } = settings;
+  const { requestId, attempt, people, day, time, wish } = input, name = line(input.name), phone = line(input.phone), words = lines(input.note), { lengths, groups, opening, late, onePhone } = settings;
   checkPeople(people);
   check({
     requestId: badRequestId(requestId), day: !isDay(day) && 'Please choose a day.', time: !startTimes.includes(time as string) && 'Please choose one of the times.',
@@ -194,6 +201,10 @@ export function book(context: Context, input: Record<string, unknown>): Booking 
       throw any ? no('window_full', people > 4 ? 'Our window tables are too small for your group.' : 'No window table is free then.', { free }) : no('full', 'No table is free then.', { free });
     }
     const asks = people > groups.atOnceUpTo, link = randomBytes(24).toString('base64url');          // 192 bits
+    // One phone number, a few tables (GUARD-2). Anybody can type anybody's number, so the answer doesn't say what that number has, and a full time is called full first, whoever asks.
+    const coming = load(db, "kind = 'guest' AND status IN ('asked', 'booked') AND evening >= ?", eveningOf(now)).filter(one => !timeOver(one, now) && plainPhone(one.phone) === plainPhone(phone));
+    if (coming.length >= onePhone.coming || (asks && coming.filter(one => one.status === 'asked').length >= onePhone.unanswered))
+      throw no('call_for_more', "We take only a few bookings here for one phone number. For more tables we're glad to help you on the phone.", { phone: settings.phone });
     const { lastInsertRowid } = db.prepare(`INSERT INTO bookings (kind, status, link, request_id, attempt, name, phone, note, people, wish, evening, start_min, held_until, made_ms)
       VALUES ('guest', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(asks ? 'asked' : 'booked', link, requestId as string, (attempt as number | undefined) ?? 1, name, phone, words, people, where, day as string, start, start + late.heldFor, ms);
     const id = Number(lastInsertRowid);

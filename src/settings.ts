@@ -10,7 +10,11 @@ export const settings = {
     eveningEnds: '05:00',                                 // until then, the night still belongs to the evening before
   },
 
+  countryCode: '44',                                      // phone numbers without a country code are from here
+
   groups: { atOnceUpTo: 7, most: 8 },                     // up to 7 are booked at once, 8 wait for a yes, more call us (BK-1)
+
+  onePhone: { coming: 3, unanswered: 1 },                 // how many coming bookings one phone number can have, and how many of them can be groups of 8 waiting for a yes (GUARD-2)
 
   stay: [                                                 // how long the table is theirs (TIME-1)
     { upTo: 2, minutes: 90 },

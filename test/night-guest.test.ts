@@ -94,8 +94,8 @@ test('whoever has opened the booking that was found isn\'t asked again, and a gr
   const last = await open('/'); assert.match(last.mine(), /we can&#39;t seat you then/); assert.doesNotMatch(says(last), /first try/); assert.equal(kept.has('booking-try'), false);
 });
 test('a storage that\'s blocked or spoilt stops no booking', async t => {
-  const app = await openApp(t), { open, storage, kept } = phone(t, app);
-  for (const spoilt of ['{', 'null', '7', '[]', '{"id":"x","attempt":1}', `{"id":"${'a'.repeat(32)}","attempt":-1}`]) { kept.set('booking-try', spoilt); assert.match(await (await open('/')).book('20:00'), /^\/b\//, spoilt); kept.clear(); }
+  const app = await openApp(t), { open, storage, kept, typed } = phone(t, app); let guests = 0;
+  for (const spoilt of ['{', 'null', '7', '[]', '{"id":"x","attempt":1}', `{"id":"${'a'.repeat(32)}","attempt":-1}`]) { typed.phone = `07700 90020${guests++}`; kept.set('booking-try', spoilt); assert.match(await (await open('/')).book('20:00'), /^\/b\//, spoilt); kept.clear(); }
   storage.fails = 'blocked'; assert.match(await (await open('/')).book('18:00'), /^\/b\//);
 });
 test('asking for a booking by its requestId tells nothing to whoever guesses, and nothing about people at the door', async t => {
