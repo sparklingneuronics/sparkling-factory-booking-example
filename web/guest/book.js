@@ -1,16 +1,18 @@
 // The page where a guest books. What's possible comes from the server, every few seconds; what's typed stays in the form and is never touched.
-import { get, keepFresh, newRequestId, post } from '../shared/api.js';
+import { get, keepFresh } from '../shared/api.js';
 import { $, find, html, tapped } from '../shared/html.js';
 import { dateOf, dayName, people, shortDay } from '../shared/words.js';
 import { dayIn, fitsWindow, instead, slotIn, tidy, windowTimes } from './choices.js';
 import { icon, say, trouble, update } from './parts.js';
+import { oneBooking } from './sending.js';
 
 const form = $('form'), chosen = { people: 2, day: '', time: '', wish: '' };
 let free = null;                                           // the newest answer of /api/times
 let lost = null;                                           // a choice that stopped being possible, see tidy()
 let wrong = {};                                            // what's missing or wrong, by field, in the server's words
 let problem = null, away = '';                             // why booking didn't work; why the free times can't be asked just now
-let sending = false, requestId = newRequestId(), unanswered = [];      // tries to book that got no answer: one of them may have arrived
+let sending = false, arrived = false;                      // arrived: the page has said that an earlier try is a booking already
+const booking = oneBooking(), buttonFor = many => (many > free.limits.atOnceUpTo ? 'Ask for a table' : 'Book table');
 
 async function load(changed = false) {
   const asked = chosen.people, answer = await get(`/api/times?people=${asked}`).catch(error => {
@@ -18,7 +20,7 @@ async function load(changed = false) {
   });
   if (answer && asked === chosen.people) {                 // otherwise the guest has changed the number meanwhile, and a newer answer is on its way
     free = answer; away = '';
-    const now = unanswered.length && !changed ? null : tidy(free, chosen, changed);      // "full" may be their own booking, whose answer got lost
+    const now = booking.unsure() && !changed ? null : tidy(free, chosen, changed);      // "full" may be their own booking, whose answer got lost
     if (now) { lost = now; say(now.text); }
   }
   show();
@@ -65,7 +67,7 @@ function show() {
     $(field).setAttribute('aria-invalid', String(field in wrong));
     $(`${field}-wrong`).textContent = wrong[field] ?? ''; $(`${field}-wrong`).hidden = !(field in wrong);
   }
-  $('book').textContent = sending ? 'One moment...' : chosen.people > free.limits.atOnceUpTo ? 'Ask for a table' : 'Book table';
+  $('book').textContent = sending ? 'One moment...' : buttonFor(chosen.people);
 }
 
 // WHAT THE GUEST DOES
@@ -74,6 +76,7 @@ form.addEventListener('click', async event => {
   if (!button || sending) return;
   const { set, value } = button.dataset;
   if (set === 'retry') return load();
+  if (set === 'another') { booking.startAgain(); return form.requestSubmit(); }
   if (set === 'instead') [chosen.time, chosen.wish] = value.split(' ');
   else chosen[set] = set === 'people' ? Number(value) : value;
   lost = problem = null; delete wrong[set];
@@ -91,33 +94,26 @@ form.addEventListener('input', event => {
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (sending || !free) return;
-  const input = { requestId, ...chosen, ...Object.fromEntries(new FormData(form)) };
-  sending = true; problem = lost = null; wrong = {}; show();
-  try { location.href = (await post('/api/bookings', input)).page; return; } catch (error) { await refused(error, input); }       // `sending` stays until the booking page is there
+  const input = { ...chosen, ...Object.fromEntries(new FormData(form)) };
+  sending = true; arrived = false; problem = lost = null; wrong = {}; show();
+  const result = await booking.book(input);
+  if (result.page) { location.href = result.page; return; }                  // `sending` stays until the booking page is there
+  await refused(result, input);
   sending = false; show();
   if (Object.keys(wrong).length) focusFirstWrong(); else find('.tell.stop, .tell.late', $('summary'))?.scrollIntoView({ block: 'nearest' });
 });
 
-async function refused(error, input) {
+/** Says why there's no booking page yet. @param {any} result what sending.js answered @param {any} input */
+function refused({ unsure, arrived: earlier, refused: no }, input) {
   const tell = (text, more = null) => { problem = html`<div class="tell stop stack"><p><b>${text}</b></p>${more}</div>`; say(text); };
-  if (error.error.fields) { wrong = error.error.fields; return; }
-  if (!error.status || error.status >= 500) {              // maybe it arrived, maybe not: the same requestId again can't make two bookings
-    unanswered.push(input);
-    return tell(`${trouble(error)} We don't know if your booking arrived. Please tap "${input.people > free.limits.atOnceUpTo ? 'Ask for a table' : 'Book table'}" again in a moment: it can't be booked twice. What you typed stays here.`);
+  if (unsure) return tell(`${trouble(unsure)} We don't know if your booking arrived. Please tap "${buttonFor(input.people)}" again in a moment: it can't be booked twice. What you typed stays here.`);
+  if (earlier) {                                           // and the guest has chosen another table since
+    const { day, time, people: many, state } = earlier.booking; arrived = true;
+    return tell(`Your first try did arrive: ${dayName(day)}, ${time}, ${people(many)}. Nothing else is ${state === 'asked' ? 'asked for' : 'booked'}.`, html`<p>To change it, cancel it on its own page first, then book again.</p>
+      <a class="button" href="${earlier.page}">See that booking</a><button type="button" id="another" data-set="another">Book this one as well</button>`);
   }
-  if (error.code === 'request_used') {                     // an earlier try did arrive, and the guest has changed something since
-    for (const earlier of unanswered) {
-      const answer = await post('/api/bookings', earlier).catch(() => null);
-      if (!answer) continue;
-      const { day, time, people: many } = answer.booking;
-      requestId = newRequestId(); unanswered = [];
-      return tell(`Your first try did arrive: ${dayName(day)}, ${time}, ${people(many)}. To book this one as well, tap the button again.`, html`<a class="button" href="${answer.page}">See that booking</a>`);
-    }
-    return tell("We couldn't check if your first try arrived. Please try again in a moment.");
-  }
-  requestId = newRequestId(); unanswered = [];
-  await load();                                            // somebody was faster: load() says what was lost, and what's still free
-  if (!lost) tell(error.message);
+  if (no.error.fields) { wrong = no.error.fields; return; }
+  return load().then(() => { if (!lost) tell(no.message); });      // somebody was faster: load() says what was lost, and what's still free
 }
 function focusFirstWrong() {
   const field = ['people', 'day', 'time', 'wish', 'name', 'phone', 'note'].find(one => one in wrong);
@@ -126,6 +122,6 @@ function focusFirstWrong() {
   say(Object.values(wrong).join(' '));
 }
 
-// Back from the booking page with the browser's own button: a new form, with what was typed.
-addEventListener('pageshow', event => { if (event.persisted) { sending = false; requestId = newRequestId(); unanswered = []; show(); } });
+// Back from the booking page with the browser's own button: what was typed is still there, and the next tap is a new booking.
+addEventListener('pageshow', event => { if (event.persisted) { sending = false; if (arrived) booking.startAgain(); arrived = false; problem = null; show(); } });
 keepFresh(() => sending ? null : load());

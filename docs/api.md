@@ -42,7 +42,7 @@ Files are served straight from the folder (css, js, svg, png, jpg, webp): change
 | 429 | `too_many_tries` | too many wrong passwords, `seconds` to wait |
 | 500 | `broken` | our fault; trying again is fine |
 
-- **Double taps.** `requestId` (from `newRequestId()`) belongs to one form: make it when the form is shown, send the same one again if no answer came, and a new one after a refusal or for the next booking. All other actions can be sent twice without harm.
+- **Double taps and lost answers.** `requestId` (from `newRequestId()`) belongs to one form: make it when the form is shown, and keep it until the booking or the people at the door are there, also after a refusal. Then one form never becomes two bookings, not even when a try arrives late. All other actions can be sent twice without harm.
 
 ## States
 
@@ -98,6 +98,8 @@ Everything for the booking page: the seven days with their times, for this many 
 
 `wish` is `"window"` or `"any"`. `note` may be left out. A phone number has 6 digits or more, and only digits, spaces and `+ ( ) - . /`.
 
+`attempt` may be left out: 1 for the first try of a form, 2 for the next, and so on. **Sent again with the same `requestId`, it's the same booking, never a second one**, and the `name`, `phone` and `note` of the newest `attempt` are on it. An older one that arrives late changes nothing. Without `attempt` only the note may differ. Another table (`people`, `day`, `time`, `wish`) with the same `requestId` is refused: `request_used`. The guest's page does all this in `web/guest/sending.js`.
+
 201, with the guest's secret `link`, the `page` to go to, and the same as `GET /api/bookings/<link>`:
 
 ```json
@@ -112,7 +114,7 @@ Everything for the booking page: the seven days with their times, for this many 
 | `window_full` | no window table is free then, but another one is | `free` |
 | `call_us` | more than 8 | |
 | `closed`, `past`, `too_far` | a Monday; a time that's over; more than six days from today | |
-| `request_used` | this `requestId` belongs to another booking | |
+| `request_used` | this `requestId` is a booking already, for another table | |
 
 `free` lists what's still possible on that day, like `times` above: `[{ "time": "20:30", "any": true, "window": true, "heldUntil": "20:45", "yoursUntil": "22:30" }]`. It can be empty.
 

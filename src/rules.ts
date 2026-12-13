@@ -12,7 +12,7 @@ export type Context = { db: DatabaseSync; clock: Clock };
 export type Status = 'asked' | 'booked' | 'seated' | 'left' | 'given' | 'cancelled' | 'declined' | 'waiting' | 'gone';
 export type State = Status | 'due' | 'late' | 'kept' | 'decide' | 'over';
 export type Booking = {
-  id: number; kind: 'guest' | 'door'; status: Status; link: string | null; request_id: string; name: string; phone: string; note: string; people: number; wish: Wish;
+  id: number; kind: 'guest' | 'door'; status: Status; link: string | null; request_id: string; attempt: number; name: string; phone: string; note: string; people: number; wish: Wish;
   evening: string; start_min: Minute; held_until: Minute; kept: 0 | 1; says_late: number | null; moved: 0 | 1; door_since: Minute | null; came_min: Minute | null; left_min: Minute | null;
   tables: Spot; from: Minute; until: Minute;             // the table it has, or had last; people still waiting at the door have []
 };
@@ -153,7 +153,7 @@ export function freeTimes(room: Room, people: number) {
 }
 
 export function book(context: Context, input: Record<string, unknown>): Booking {
-  const { requestId, people, day, time, wish } = input, name = line(input.name), phone = line(input.phone), words = lines(input.note), { lengths, groups, opening, late } = settings;
+  const { requestId, attempt, people, day, time, wish } = input, name = line(input.name), phone = line(input.phone), words = lines(input.note), { lengths, groups, opening, late } = settings;
   checkPeople(people);
   check({
     requestId: badRequestId(requestId), day: !isDay(day) && 'Please choose a day.', time: !startTimes.includes(time as string) && 'Please choose one of the times.',
@@ -161,13 +161,21 @@ export function book(context: Context, input: Record<string, unknown>): Booking 
     phone: !phone ? 'Please fill in a phone number.' : phone.length > lengths.phone ? `${tooLong(lengths.phone)} for the phone number.`
       : (!/^\+?[\d ()./-]+$/.test(phone) || phone.replace(/\D/g, '').length < 6) && "This doesn't look like a phone number.",
     note: words.length > lengths.note && `${tooLong(lengths.note)} for the note.`,
+    attempt: attempt !== undefined && !(Number.isSafeInteger(attempt) && (attempt as number) > 0) && 'attempt must be 1, 2, 3 and so on.',
   });
   return change(context, ({ db, ms, now, room }) => {
     const start = at(day as string, time as string), stay = stayFor(people), where = wish as Wish;
     const before = load(db, 'request_id = ?', requestId as string)[0];
-    if (before) {                                          // a double tap, or the answer got lost on the way: the same booking again
-      if (before.kind === 'guest' && before.name === name && before.phone === phone && before.people === people && before.start_min === start && before.wish === where) return before;
-      throw no('request_used', 'This requestId belongs to another booking. Use a new one.');
+    if (before) {                                          // a double tap, or the answer got lost on the way: the same booking again, never a second one
+      const sameTable = before.kind === 'guest' && before.people === people && before.start_min === start && before.wish === where;
+      // Only `attempt` says that it's the same form sent again. Then the name and the phone number may have been corrected too, not only the note.
+      if (!sameTable || (attempt === undefined && (before.name !== name || before.phone !== phone))) throw no('request_used', 'This requestId belongs to another booking. Use a new one.');
+      const nth = (attempt as number | undefined) ?? before.attempt;
+      if (nth < before.attempt) return before;             // sent earlier, arrived later: what the guest typed last is there already
+      const newest = { name, phone, note: words }, corrected = (Object.keys(newest) as (keyof typeof newest)[]).filter(key => newest[key] !== before[key]);
+      if (corrected.length || nth > before.attempt) set(db, before.id, { ...newest, attempt: nth });
+      if (corrected.length) note({ db, ms }, before.id, 'guest', 'corrected', corrected.join(', '));        // which fields, never what's in them
+      return byId(db, before.id);
     }
     if (opening.closedOn.includes(weekday(day as string))) throw no('closed', "We're closed on that day.");
     if (start < now) throw no('past', 'That time is over. Please choose a later one.');
@@ -179,8 +187,8 @@ export function book(context: Context, input: Record<string, unknown>): Booking 
       throw any ? no('window_full', people > 4 ? 'Our window tables are too small for your group.' : 'No window table is free then.', { free }) : no('full', 'No table is free then.', { free });
     }
     const asks = people > groups.atOnceUpTo, link = randomBytes(24).toString('base64url');          // 192 bits
-    const { lastInsertRowid } = db.prepare(`INSERT INTO bookings (kind, status, link, request_id, name, phone, note, people, wish, evening, start_min, held_until, made_ms)
-      VALUES ('guest', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(asks ? 'asked' : 'booked', link, requestId as string, name, phone, words, people, where, day as string, start, start + late.heldFor, ms);
+    const { lastInsertRowid } = db.prepare(`INSERT INTO bookings (kind, status, link, request_id, attempt, name, phone, note, people, wish, evening, start_min, held_until, made_ms)
+      VALUES ('guest', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(asks ? 'asked' : 'booked', link, requestId as string, (attempt as number | undefined) ?? 1, name, phone, words, people, where, day as string, start, start + late.heldFor, ms);
     const id = Number(lastInsertRowid);
     hold(db, id, spot, start, start + stay);
     note({ db, ms }, id, 'guest', asks ? 'asked' : 'booked', tablesText(spot));
