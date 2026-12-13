@@ -126,15 +126,15 @@ test('a cancellation stays with the host: who, when, how many, which table, at t
   assert.deepEqual(evening.cancelled, []); assert.ok(!news(evening).includes('Cancelled'));
   const before = needing(evening); await app.send('POST', `/api/bookings/${link('Lucas')}/cancel`, {});
   const after = await app.evening(), [one] = after.cancelled;
-  assert.deepEqual({ ...one, mark: '' }, { id: lucas.id, name: 'Lucas Fontaine', people: 2, time: '21:30', freed: lucas.tablesText, mark: '' });
-  assert.match(news(after), new RegExp(`Cancelled: <b>Lucas Fontaine</b>, 21:30, 2 people\\. T${lucas.tablesText.slice(1)} became free\\.`)); assert.ok(!news(after, [one.mark]).includes('Cancelled'));
+  assert.deepEqual({ ...one, mark: '' }, { id: lucas.id, name: 'Lucas Fontaine', people: 2, time: '21:30', tables: lucas.tables, freed: lucas.tablesText, mark: '' });
+  assert.match(news(after), new RegExp(`Cancelled: <b>Lucas Fontaine</b>, 21:30, 2 people\\. T${lucas.tablesText.slice(1)} became free for that time\\.`)); assert.ok(!news(after, [one.mark]).includes('Cancelled'));
   const list = parts.list(after, ui()).text; assert.match(list, new RegExp(`data-key="c${lucas.id}"[^]*Lucas Fontaine[^]*Cancelled</span>`));
   assert.ok(list.indexOf('Sofia') < list.indexOf('Lucas'), 'in order of time'); assert.deepEqual(needing(after), before);
 
   app.setTime('20:17'); await app.send('POST', `/api/bookings/${link('Nadia')}/cancel`, {});
   const both = await app.evening(); assert.deepEqual(both.cancelled.map((of: any) => of.id), [nadia.id, lucas.id], 'the latest first');
   assert.equal(news(both).match(/class="news/g)!.length, 1, 'one notice for all'); assert.match(news(both, [one.mark]), /Nadia Petrova/); assert.ok(!news(both, [one.mark]).includes('Lucas'));
-  await app.send('POST', `/api/bookings/${link('Sofia')}/cancel`, {}); assert.match(news(await app.evening()), /And 1 more, see the evening&#39;s list/);
+  await app.send('POST', `/api/bookings/${link('Sofia')}/cancel`, {}); assert.match(news(await app.evening()), /Sofia Marchetti[^]*Table 2 became free for that time, but Hugo Lindqvist is still there\.[^]*And 1 more, see the evening&#39;s list/);
   app.setTime('12:00', '2026-12-19'); assert.deepEqual((await app.evening()).cancelled, [], 'only tonight\'s');
 });
 test('a cancelled booking whose time was over frees no table, and what its guest typed isn\'t run', async t => {

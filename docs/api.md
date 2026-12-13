@@ -200,7 +200,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
     { "id": 21, "name": "Priya Raman", "people": 4, "since": "20:05", "bookedFor": null, "phone": "", "note": "",
       "fits": [], "nextFree": { "time": "20:30", "tables": [10], "text": "table 10" }, "can": { "seat": false, "undo": false } }
   ],
-  "cancelled": [{ "id": 15, "name": "Lucas Fontaine", "people": 2, "time": "21:30", "freed": "table 3", "mark": "15-1766081520000" }]
+  "cancelled": [{ "id": 15, "name": "Lucas Fontaine", "people": 2, "time": "21:30", "tables": [3], "freed": "table 3", "mark": "15-1766081520000" }]
 }
 ```
 
@@ -210,7 +210,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `open`: false on Mondays. `sums.late` counts tables (`late`, `kept`, `decide`), the first three count people, without those whose time is over (`timeOver`).
 - `tables`: `sitting` is the booking that sits there now, `next` the next one that has it tonight; both may be `null`.
 - `bookings`: tonight's, by time: `asked`, `booked`, `due`, `late`, `kept`, `decide`, `seated`, `left`, `given`. Cancelled and declined ones aren't there.
-- `cancelled`: who cancelled for tonight, or took back a question for tonight, the latest first. They stay there for the evening. `freed` is the table that became free then, `null` if their time was over already; somebody else may have it by now. `mark` is different for every cancellation: the browser remembers by it which notices the host has put away, the server doesn't know.
+- `cancelled`: who cancelled for tonight, or took back a question for tonight, the latest first. They stay there for the evening. `freed` is the table that became free for the booked time (who sits there longer than planned may still be there), `null` if their time was over already; somebody else may have it by now. `mark` is different for every cancellation: the browser remembers by it which notices the host has put away, the server doesn't know.
 - `questions`: groups of 8 that wait for an answer, **tonight's and other days'** (look at `day`), with the same fields. Tonight's are in `bookings` too.
 
 **A booking**

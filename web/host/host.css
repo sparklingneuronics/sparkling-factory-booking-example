@@ -27,6 +27,7 @@
 .news.calls { background: var(--late-bg); color: var(--late); font-weight: 600; }
 .news.calls .ic { color: inherit; }
 .news span { min-width: 0; overflow-wrap: anywhere; }
+.news > span { padding-block: 5px; }
 .news button { flex: none; margin-left: auto; }
 
 /* the room beside the list */

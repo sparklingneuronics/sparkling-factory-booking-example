@@ -45,7 +45,7 @@ export function eveningView(context: Context) {
   const tonight = load(db, "evening = ? AND status IN ('asked', 'booked', 'seated', 'left', 'given')", evening).sort((a, b) => a.start_min - b.start_min || a.tables[0]! - b.tables[0]!);
   // Who cancelled for tonight, the latest first. `mark` is for the screen, which remembers by it what the host has put away: an id alone would come again in a new data file.
   const cancelled = load(db, "evening = ? AND status = 'cancelled'", evening).map(one => ({ one, ms: (db.prepare("SELECT at_ms FROM history WHERE booking_id = ? AND what = 'cancelled'").get(one.id) as { at_ms: number }).at_ms })).sort((a, b) => b.ms - a.ms)
-    .map(({ one, ms }) => ({ id: one.id, name: one.name, people: one.people, time: timeOf(one.start_min), freed: minuteOf(ms) < one.until ? tablesText(one.tables) : null, mark: `${one.id}-${ms}` }));
+    .map(({ one, ms }) => ({ id: one.id, name: one.name, people: one.people, time: timeOf(one.start_min), tables: one.tables, freed: minuteOf(ms) < one.until ? tablesText(one.tables) : null, mark: `${one.id}-${ms}` }));
   const questions = load(db, "status = 'asked' AND evening >= ?", evening);
   const atDoor = load(db, "evening = ? AND (status = 'waiting' OR (status = 'given' AND door_since IS NOT NULL))", evening).sort((a, b) => a.door_since! - b.door_since! || a.id - b.id);
   const fitsFor = new Map(atDoor.map(one => [one.id, room.choicesNow(one.people)]));
