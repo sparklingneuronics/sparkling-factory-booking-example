@@ -14,15 +14,18 @@ let lost = null;                                           // a choice that stop
 let wrong = {};                                            // what's missing or wrong, by field, in the server's words
 let problem = null, away = '';                             // why booking didn't work; why the free times can't be asked just now
 let sending = false, arrived = false;                      // arrived: the page has said that an earlier try is a booking already
+let opens = '';                                            // the booking page that was just asked for. The way there may be slow or fail, so this page stays usable
+let ours = false, tries = 0;                               // ours: since the newest answer the guest has booked or changed the number, so a time that's gone isn't somebody else's doing
 const booking = oneBooking(), buttonFor = many => (many > free.limits.atOnceUpTo ? 'Ask for a table' : 'Book table');
 
-async function load(changed = false) {
-  const asked = chosen.people, answer = await get(`/api/times?people=${asked}`).catch(error => {
+async function load() {
+  const asked = chosen.people, before = tries, answer = await get(`/api/times?people=${asked}`).catch(error => {
     away = `${trouble(error)} We keep trying.${free ? ' What you typed stays here.' : ''}`;
   });
-  if (answer && asked === chosen.people) {                 // otherwise the guest has changed the number meanwhile, and a newer answer is on its way
+  if (answer && asked === chosen.people && before === tries) {     // otherwise the guest has changed the number or tapped "Book table" meanwhile: "full" may be their own booking, and a newer answer comes
     free = answer; away = '';
-    const now = booking.unsure() && !changed ? null : tidy(free, chosen, changed);      // "full" may be their own booking, whose answer got lost
+    const now = booking.unsure() && !ours ? null : tidy(free, chosen, ours);      // the same when the answer to their booking got lost
+    ours = false;
     if (now) { lost = now; say(now.text); }
   }
   show();
@@ -69,7 +72,7 @@ function show() {
     $(field).setAttribute('aria-invalid', String(field in wrong));
     $(`${field}-wrong`).textContent = wrong[field] ?? ''; $(`${field}-wrong`).hidden = !(field in wrong);
   }
-  $('book').textContent = sending ? 'One moment...' : buttonFor(chosen.people);
+  $('book').textContent = sending ? 'One moment...' : opens ? 'Open your booking' : buttonFor(chosen.people);
 }
 
 // WHAT THEY'VE BOOKED ALREADY. Others may hold this phone: no name, number or note here, they're one tap away on the booking's own page.
@@ -96,9 +99,9 @@ form.addEventListener('click', async event => {
   if (set === 'another') { booking.startAgain(); return form.requestSubmit(); }
   if (set === 'instead') [chosen.time, chosen.wish] = value.split(' ');
   else chosen[set] = set === 'people' ? Number(value) : value;
-  lost = problem = null; delete wrong[set];
+  lost = problem = null; opens = ''; delete wrong[set];
   if (set === 'instead') { delete wrong.time; delete wrong.wish; }
-  if (set === 'people') { show(); return load(true); }     // other times are free for another number
+  if (set === 'people') { ours = true; show(); return load(); }     // other times are free for another number
   lost = tidy(free, chosen, true);
   show();
   const slot = slotIn(free, chosen);
@@ -111,17 +114,24 @@ form.addEventListener('input', event => {
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (sending || !free) return;
+  if (opens) { location.href = opens; return; }            // nothing was chosen since: a second tap never books again
   const input = { ...chosen, ...Object.fromEntries(new FormData(form)) };
-  sending = true; arrived = false; problem = lost = null; wrong = {}; show();
-  const result = await booking.book(input);
-  const page = result.page ?? result.arrived?.page;
-  if (page) remember(page.split('/').pop());
-  if (result.page) { location.href = result.page; return; }                  // `sending` stays until the booking page is there
-  await refused(result, input);
-  sending = false; show();
+  sending = true; tries++; arrived = false; problem = lost = null; wrong = {}; show();
+  try {
+    const result = await booking.book(input), page = result.page ?? result.arrived?.page;
+    if (page) { remember(page.split('/').pop()); ours = true; }
+    if (result.page) booked(result.page, input); else await refused(result, input);
+  } finally { sending = false; show(); }
+  if (opens) { location.href = opens; return; }
   if (Object.keys(wrong).length) focusFirstWrong(); else find('.tell.stop, .tell.late', $('summary'))?.scrollIntoView({ block: 'nearest' });
 });
 
+/** The table is booked: that choice is over, and the page says so for as long as the booking page isn't there. @param {string} page @param {any} input */
+function booked(page, { day, time, people: many }) {
+  const what = `${dayName(day)}, ${time}, ${people(many)}.`, text = many > free.limits.atOnceUpTo ? `You've asked for a table: ${what} The restaurant says yes or no on your booking page.` : `Your table is booked: ${what}`;
+  opens = page; chosen.time = chosen.wish = '';
+  problem = html`<p class="tell"><b>${text}</b></p>`; say(text);
+}
 /** Says why there's no booking page yet. @param {any} result what sending.js answered @param {any} input */
 function refused({ unsure, arrived: earlier, refused: no }, input) {
   const tell = (text, more = null) => { problem = html`<div class="tell stop stack"><p><b>${text}</b></p>${more}</div>`; say(text); };
@@ -142,6 +152,13 @@ function focusFirstWrong() {
 }
 
 // Back from the booking page with the browser's own button: what was typed is still there, and the next tap is a new booking.
-addEventListener('pageshow', event => { if (event.persisted) { sending = false; if (arrived) booking.startAgain(); arrived = false; problem = null; show(); } });
+addEventListener('pageshow', async event => {
+  if (!event.persisted) return;
+  if (arrived) booking.startAgain();
+  arrived = false; if (!opens) problem = null;
+  show();
+  const page = opens, answer = page && await get(`/api/bookings/${page.split('/').pop()}`).catch(() => null);
+  if (answer && page === opens && telling(answer).off) { opens = ''; problem = null; show(); }      // cancelled there: "booked" isn't true any more
+});
 keepFresh(() => sending ? null : load());
 keepFresh(showMine);

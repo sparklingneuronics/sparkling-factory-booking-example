@@ -55,12 +55,12 @@ test('a choice that stops being possible is taken away and told, with what is st
 
   app.block([1, 2, 3, 4], '20:00', '21:30');                // somebody has the last window table
   let free = await ask(2), lost = tidy(free, chosen, false);
-  assert.match(lost.text, /^No window table is free at 20:00 any more/); assert.deepEqual([chosen.time, chosen.wish], ['20:00', '']);
+  assert.match(lost.text, /^No window table is free at 20:00 on Friday 18 December any more/); assert.deepEqual([chosen.time, chosen.wish], ['20:00', '']);
   assert.deepEqual(instead(free, chosen, lost), [{ time: '20:00', wish: 'any' }, { time: '18:30', wish: 'window' }, { time: '21:30', wish: 'window' }]);
 
   app.block([5, 6, 7, 8, 9, 10], '20:00', '21:30');         // and now everything at eight
   chosen.wish = 'any'; free = await ask(2); lost = tidy(free, chosen, false);
-  assert.match(lost.text, /^20:00 isn't free any more/); assert.equal(chosen.time, '');
+  assert.match(lost.text, /^20:00 on Friday 18 December isn't free any more: somebody was faster/); assert.equal(chosen.time, '');
   assert.deepEqual(instead(free, chosen, lost), [{ time: '18:00', wish: 'any' }, { time: '18:30', wish: 'any' }, { time: '21:30', wish: 'any' }]);
 });
 test('a bigger number, a time that is over, and a day that is over', async t => {

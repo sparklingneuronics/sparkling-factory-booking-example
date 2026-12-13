@@ -7,11 +7,11 @@ export const read = (file: string) => readFileSync(new URL(`../web/guest/${file}
 let opened = 0;
 
 /** A phone with its own storage. `net` decides what happens to the connection, `storage` whether the browser lets pages keep anything.
- * `net.slow(method, path)` can hold a request back on its way there (`there`) or its answer on the way back (`back`).
+ * `net.slow(method, path)` can hold a request back on its way there (`there`) or its answer on the way back (`back`), or lose the answer (`lost`).
  * Nothing opens by itself when a page sends the guest to another one: `place.href` says where to, as if the way there never ended. */
 export function phone(t: TestContext, app: App) {
   t.mock.timers.enable({ apis: ['setTimeout'] });          // the pages ask when the test says so, not every 4 seconds
-  const net = { fails: '' as '' | 'offline' | 'fault' | 'other404', slow: (_method: string, _path: string): { there?: Promise<unknown>; back?: Promise<unknown> } => ({}) }, storage = { fails: '' as '' | 'blocked' | 'full' }, kept = new Map<string, string>();
+  const net = { fails: '' as '' | 'offline' | 'fault' | 'other404', slow: (_method: string, _path: string): { there?: Promise<unknown>; back?: Promise<unknown>; lost?: boolean } => ({}) }, storage = { fails: '' as '' | 'blocked' | 'full' }, kept = new Map<string, string>();
   let pending = 0;
   const store = {
     getItem: (key: string) => { if (storage.fails === 'blocked') throw new Error('SecurityError'); return kept.get(key) ?? null; },
@@ -23,10 +23,11 @@ export function phone(t: TestContext, app: App) {
       if (net.fails === 'offline') throw new TypeError('Failed to fetch');
       if (net.fails === 'fault') return new Response('{"error":{"code":"broken","message":"Broken."}}', { status: 500 });
       if (net.fails === 'other404') return new Response('<h1>No tunnel here</h1>', { status: 404 });
-      const { there, back } = net.slow(method, path);
+      const { there, back, lost } = net.slow(method, path);
       if (there) { pending--; await there; pending++; }
       const { status, text } = await app.send(method, path, body);
       if (back) { pending--; await back; pending++; }
+      if (lost) throw new TypeError('Failed to fetch');
       return new Response(text, { status });
     } finally { pending--; }
   };
@@ -41,7 +42,7 @@ export function phone(t: TestContext, app: App) {
     const part = (id: string) => {
       if (!parts.has(id)) {
         const listeners: Record<string, ((event: any) => unknown)[]> = {};
-        parts.set(id, { id, listeners, hidden: new RegExp(`<[^>]*\\bid="${id}"[^>]* hidden>`).test(page), innerHTML: '', textContent: '', contains: () => false, setAttribute() {}, focus() {}, scrollIntoView() {}, closest: () => null,
+        parts.set(id, { id, listeners, hidden: new RegExp(`<[^>]*\\bid="${id}"[^>]* hidden>`).test(page), innerHTML: '', textContent: '', contains: () => false, querySelector: () => null, setAttribute() {}, focus() {}, scrollIntoView() {}, closest: () => null,
           addEventListener: (name: string, work: (event: any) => unknown) => { (listeners[name] ??= []).push(work); } });
       }
       return parts.get(id);
