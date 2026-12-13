@@ -22,9 +22,9 @@ const VIEWS = {
       ${one.windowLost && comes && html`<p class="tell late"><b>Your table has changed.</b> It isn't by the window any more: the restaurant had to move you. We're sorry. You still have a table, inside.</p>`}
       ${one.saysLate && comes && html`<p class="tell"><b>The restaurant knows: you're coming about ${one.saysLate.minutes} minutes late, at around ${one.saysLate.about}.</b> ${one.state === 'kept' ? 'We look forward to seeing you.' : "That doesn't guarantee your table. The restaurant decides."}</p>`}
       ${waits && html`<p class="tell ask"><b>Look at this page again.</b> The answer comes here, by itself.</p>`}
-      <div class="stack">${one.can.late && html`<button type="button" id="late" data-view="late">${one.saysLate ? 'Change how late I am' : "I'm running late"}</button>`}
+      ${(one.can.late || one.can.cancel || off) && html`<div class="stack">${one.can.late && html`<button type="button" id="late" data-view="late">${one.saysLate ? 'Change how late I am' : "I'm running late"}</button>`}
         ${one.can.cancel && html`<button type="button" id="cancel" class="plain" data-view="cancel">${waits ? 'Take back my question' : 'Cancel booking'}</button>`}
-        ${off && html`<a class="button main" href="/">Book another table</a>`}</div>`;
+        ${off && html`<a class="button main" href="/">Book another table</a>`}</div>`}`;
   },
   late: one => html`<h1 tabindex="-1">How late will you be?</h1>
       <div class="stack">${one.lateChoices.map(({ minutes, about }) => html`<button type="button" id="late-${minutes}" data-late="${minutes}" aria-pressed="${String(one.saysLate?.minutes === minutes)}">${minutes} minutes<small>, about ${about}</small></button>`)}</div>
@@ -47,7 +47,7 @@ function show() {
 function showWithout(error) {                              // nothing to show: a wrong link, or the very first answer didn't come
   $('keep').hidden = true;
   update(box, error.status === 404 ? html`<h1 tabindex="-1">We don't know this link</h1><p>Perhaps a part of it got lost when it was copied. Please open the whole link once more, or call us.</p><a class="button main" href="/">Book a table</a>`
-    : html`<h1 tabindex="-1">Your booking isn't here yet</h1><p class="tell stop">${trouble(error)} Your booking isn't lost. We keep trying.</p><button type="button" id="retry" data-retry>Try again</button>`);
+    : html`<h1 tabindex="-1">We can't show your booking just now</h1><p class="tell stop">${trouble(error)} Your booking isn't lost, and we keep trying.</p><button type="button" id="retry" data-retry>Try again</button>`);
 }
 
 const news = () => { const { title, text } = telling(answer), one = answer.booking; return `${title}. ${text}${one.windowLost ? " Your table isn't by the window any more." : ''}`; };

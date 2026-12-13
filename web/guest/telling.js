@@ -1,6 +1,6 @@
 // What the booking page says, for every state in docs/api.md. Words only, so that the tests can read them.
 // Never a word about having to leave (TIME-1), and never a promise the restaurant hasn't made.
-import { dayName, people } from '../shared/words.js';
+import { people } from '../shared/words.js';
 
 /** @returns {{ label: string, icon: string, title: string, text: string, off: boolean, keep: boolean }} off: there's no table any more; keep: news may still come */
 export function telling({ now, booking: one }) {
@@ -18,7 +18,7 @@ export function telling({ now, booking: one }) {
     case 'given': return say('Not held', 'gone', 'Your table is no longer held', past ? `We held it until ${held}. That evening is over now.` : `We held it until ${held} and can't promise it any more. Come anyway if you like: if a table is free, it's yours.`, { off: true, keep: !past });
     case 'cancelled': return say('Cancelled', 'gone', 'Your booking is cancelled', 'Nothing is booked any more.', OFF);
     case 'declined': return say('Not booked', 'gone', "Sorry, we can't seat you then", `The restaurant said no to ${people(one.people)} at ${one.time}. Nothing is booked.`, OFF);
-    default: return say('Over', 'clock', 'That evening is over', `This was for ${dayName(one.day)}. You can book another one.`, OFF);
+    default: return say('Over', 'clock', 'That evening is over', 'You can book a table for another day.', OFF);
   }
 }
 export function tableWords(one) {
