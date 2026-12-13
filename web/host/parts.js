@@ -36,9 +36,9 @@ export function needsYou(evening) {
   const seats = evening.door.filter(one => one.can.seat);
   const keys = [
     ...first.filter(one => one.state === 'decide').map(one => ({ key: `decide:${one.id}`, text: `${one.name} is ${one.minutesLate} minutes late. You decide.` })),
-    ...needed.map(one => ({ key: `needed:${one.id}`, text: `${capital(one.tablesText)} ${plural(one.tables, 'is', 'are')} needed for ${one.next.time}, and ${one.name} still ${one.people > 1 ? 'sit' : 'sits'} there.` })),
+    ...needed.map(one => ({ key: `needed:${one.id}`, text: `${capital(one.tablesText)} ${plural(one.tables, 'is', 'are')} needed for ${one.next.time}, and ${one.name} is still there.` })),
     ...seats.map(one => ({ key: `seat:${one.id}`, text: `${capital(one.fits[0].text)} ${plural(one.fits[0].tables, 'is', 'are')} free for ${one.name}, at the door.` })),
-    ...evening.questions.map(one => ({ key: `asked:${one.id}`, text: `${one.name} asks for a table for ${one.people}.` })),
+    ...evening.questions.map(one => ({ key: `asked:${one.id}`, text: `${one.name} asks for a table for ${one.people}${one.day === evening.evening ? ' tonight' : ` on ${dayName(one.day)}`}, at ${one.time}.` })),
   ];
   return { first, needed, seats, questions: evening.questions, keys };
 }
@@ -50,7 +50,7 @@ export function sums({ sums: all }) {
 }
 export function news(evening, { message, lost }) {
   return html`${lost && html`<p class="news stop" data-key="lost">${icon('decide')}<span><b>${lost.offline ? 'No connection.' : 'The app has a problem.'}</b> This is how it was at ${evening.now.time}, and it may have changed. We keep trying.</span></p>`}
-    ${message && html`<p class="news ${message.problem && 'stop'}" data-key="message">${icon(message.problem ? 'decide' : 'seated')}<span>${message.name && html`<b>${message.name}:</b> `}${message.text}</span></p>`}
+    ${message && html`<p class="news ${message.problem ? 'stop' : message.calls && 'calls'}" data-key="message">${icon(message.problem || message.calls ? 'decide' : 'seated')}<span>${message.name && html`<b>${message.name}:</b> `}${message.text}</span></p>`}
     ${evening.bookings.filter(one => one.can.undo).map(one => html`<p class="news" data-key="given${one.id}">${icon('given')}<span><b>${one.name}:</b> ${one.tablesText} ${plural(one.tables, 'was', 'were')} given away. Nobody has ${plural(one.tables, 'it', 'them')} yet.</span><button data-key="undo-top:${one.id}" data-do="undo" data-id="${one.id}" aria-label="Undo: ${one.name}">Undo</button></p>`)}`;
 }
 
@@ -92,7 +92,7 @@ function facts(evening, one) {
     ['Asked for', door ? 'A table, at the door' : one.wish === 'window' ? { kept: 'The window, promised', broken: 'The window, but moved away from it' }[one.windowPromise] : 'Anywhere'],
     ['Late', one.saysLate && `Said ${one.saysLate.minutes} minutes, about ${one.saysLate.about}`],
     ['Came', !door && one.cameAt], ['Left', one.leftAt],
-    ['Moved', one.moved && 'Yes, to another table than the app had picked'],
+    ['Moved', one.moved && 'Yes, the app had picked another table'],
     ['Phone', one.phone], ['Note', one.note],
   ];
   return html`<dl class="facts num" data-key="facts">${list.filter(([, text]) => text).map(([what, text]) => html`<dt>${what}</dt><dd>${text}</dd>`)}</dl>`;
@@ -173,7 +173,7 @@ export function roomPlan(evening, ui) {
   }
   return drawn;
 }
-const SHORT = { booked: one => `at ${one.time}`, decide: one => `${one.minutesLate} min late`, asked: one => `Asks, ${one.time}`, kept: one => `Kept to ${one.heldUntil}`, seated: one => (one.pastPlanned ? (one.next?.near ? `Needed ${one.next.time}` : `Past ${one.until}`) : `until ${one.until}`) };
+const SHORT = { booked: one => `at ${one.time}`, decide: one => `${one.minutesLate} min late`, asked: one => `Asks, ${one.time}`, kept: one => `Kept to ${one.heldUntil}`, seated: one => (one.pastPlanned ? (one.next?.near ? `Next ${one.next.time}` : `Past ${one.until}`) : `until ${one.until}`) };
 export function room(evening, ui) {
   const mine = findBooking(evening, ui.open), seatsOf = tables => tables.reduce((sum, id) => sum + evening.tables.find(one => one.id === id).seats, 0);
   return html`<i class="glass"></i><span class="pane">The window</span>${roomPlan(evening, ui).map(({ tables, one, choice }) => {

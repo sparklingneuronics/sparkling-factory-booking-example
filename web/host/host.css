@@ -24,6 +24,8 @@
 .news .ic { color: var(--accent); }
 .news.stop { background: var(--stop-bg); box-shadow: inset 0 0 0 1px var(--stop); }
 .news.stop .ic { color: var(--stop); }
+.news.calls { background: var(--late-bg); color: var(--late); font-weight: 600; }
+.news.calls .ic { color: inherit; }
 .news span { min-width: 0; overflow-wrap: anywhere; }
 .news button { flex: none; margin-left: auto; }
 
@@ -59,6 +61,7 @@
 .apart button { background: none; font-weight: 500; }
 .quiet { color: var(--soft) !important; font-weight: 500; }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.field > .plain { justify-self: start; }
 .choices small { display: block; font-weight: 400; color: var(--soft); }
 .door article + article { border-top: 1px solid var(--line); padding-top: 14px; }
 
@@ -74,7 +77,9 @@
 .line:is(.late, .kept) .who > span:last-child, .line:is(.late, .kept) .facts dt { color: var(--ink); }
 .line.opened, .need.opened { scroll-margin: calc(var(--top, 0px) + 14px) 0 18px; }
 .line.opened .who .name { font-weight: 700; }
-.more { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 4px 0 16px; }
+.more { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 4px 0 16px 60px; }
+.line.opened { background: var(--raised); margin: 0 -16px; padding: 0 16px; }
+.line:is(.late, .kept).opened { background: var(--late-bg); }
 
 /* the room */
 .room { position: relative; aspect-ratio: 10 / 8.4; width: 100%; max-height: max(330px, calc(100dvh - var(--top, 100px) - 210px)); border: 2px solid var(--soft); border-radius: 6px; background: var(--raised); }
@@ -112,6 +117,7 @@
   .host :is(.map, .list) { grid-column: 1; grid-row: auto; position: static; }
   .line.opened, .need.opened { scroll-margin-top: 70px; }
   .room { aspect-ratio: 10 / 9; max-height: none; }
+  .more { padding-left: 0; }
   .seat small { display: none; } .seat.seat span { font-size: 12px; }
   .line:is(.given, .late, .kept, .due) { grid-template-columns: minmax(0, 1fr); } .line > .acts { margin-bottom: 12px; }
 }

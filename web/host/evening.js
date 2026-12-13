@@ -15,12 +15,12 @@ const hand = { x: -1, y: -1, moved: 0, down: false };      // where the pointer 
 const movedAt = new WeakMap();                             // when a button came to where it is now
 const SETTLED = 700;                                       // ms: somebody who taps sooner was aiming at what stood there before
 
-// The booking under the pointer, the one in use or the open one stays where it is on the screen, whatever comes or goes above it.
+// What's being typed, the booking under the pointer, the one in use or the open one stays where it is on the screen, whatever comes or goes above it.
 function holdStill(work) {
   const body = $('list'), busy = performance.now() - hand.moved < 5000 || ui.open !== null || body.contains(document.activeElement);
-  const focused = /** @type {any} */ (document.activeElement), under = document.elementFromPoint(hand.x, hand.y)?.closest('#list article, #adding'), used = focused?.closest('#list article, #adding');
+  const focused = /** @type {any} */ (document.activeElement), point = document.elementFromPoint(hand.x, hand.y), under = point?.closest('#list article, #adding'), button = under && point.closest('button[data-key]'), used = focused?.closest('#list article, #adding'), typing = focused?.matches('input') && used;
   const inSight = [...body.querySelectorAll('article')].filter(one => { const { bottom } = one.getBoundingClientRect(); return bottom > $('top').getBoundingClientRect().bottom; });
-  /** @type {{ one: any, key: string, top: number }[]} */ const places = busy || scroller().scrollTop > 0 ? [under, used, ui.open !== null && byKey(`b${ui.open}`), ...inSight].filter(Boolean).map((/** @type {any} */ one) => ({ one, key: one.dataset.key, top: one.getBoundingClientRect().top })) : [];
+  /** @type {{ one: any, key: string, top: number }[]} */ const places = busy || scroller().scrollTop > 0 ? [typing, button, under, used, ui.open !== null && byKey(`b${ui.open}`), ...inSight].filter(Boolean).map((/** @type {any} */ one) => ({ one, key: one.dataset.key, top: one.getBoundingClientRect().top })) : [];
   const before = new Map([...document.querySelectorAll('button')].map(one => [one, one.getBoundingClientRect()]));
   const focusKey = focused?.dataset?.key, focusOn = focused?.closest('article')?.dataset.key?.slice(1) ?? focusKey?.split(':')[1];
   work();
@@ -37,8 +37,8 @@ function holdStill(work) {
     if (!was || Math.abs(was.top - is.top) > 6 || Math.abs(was.left - is.left) > 6) movedAt.set(one, performance.now());
   }
 }
-function show() {
-  holdStill(() => {
+function show(still = true) {
+  (still ? holdStill : work => work())(() => {
     patch($('news'), evening ? news(evening, { message, lost }) : html`${lost && html`<p class="news stop"><span>${lost.offline ? "There's no connection to the app." : 'The app has a problem.'} We keep trying.</span></p>`}`);
     if (!evening) return;
     const { keys } = needsYou(evening), many = keys.length, { now, pretendTime } = evening;
@@ -92,7 +92,7 @@ function take(next, byHost = false) {
   const { keys } = needsYou(next), news = known ? keys.filter(({ key }) => !known.has(key)) : [];
   known = new Set(keys.map(({ key }) => key));
   for (const { key } of news) { ui.fresh.add(key); setTimeout(() => { ui.fresh.delete(key); showSoon(); }, 60_000); }
-  if (news.length && !byHost) aloud(news.map(({ text }) => text).join(' '));
+  if (news.length && !byHost && !message?.problem) { say('', news.map(({ text }) => text).join(' ')); message.calls = true; }
   evening = next;
 }
 const within = (work, seconds) => Promise.race([work, new Promise((_, fail) => setTimeout(() => fail(new ApiError(0, { error: { code: 'offline', message: '' } })), seconds * 1000))]);
@@ -129,7 +129,7 @@ async function send(path, input, name) {
     if (error.status === 401) { signIn(); return { error }; }
     took(error.evening);
     if (error.code === 'offline') lost = { offline: true };
-    if (error.code !== 'window_promise') say(name, error.code === 'offline' ? "No answer came, so we don't know whether this was done. Look again when the connection is back." : error.message, true);
+    if (error.code !== 'window_promise') say(name, error.code === 'offline' ? "No answer came, so it may not be done. Look again when the connection is back." : error.message, true);
     return { error };
   } finally { flying--; }
 }
@@ -193,7 +193,7 @@ function showAdding() {
   $('door-name').setAttribute('aria-invalid', String(form.problem !== '' && !$('door-name').value.trim()));
 }
 function closeAdding() { form.open = false; form.problem = ''; show(); $('add').focus(); }
-$('add').addEventListener('click', () => { if (form.open) return closeAdding(); form.open = true; show(); $('door-name').focus(); });
+$('add').addEventListener('click', () => { if (form.open) return closeAdding(); form.open = true; show(false); $('door-name').focus(); });
 $('door-people').addEventListener('click', event => { const many = tapped(event, '[data-people]')?.dataset.people; if (many) { form.people = Number(many); form.problem = ''; show(); } });
 $('adding').addEventListener('submit', async event => {
   event.preventDefault();

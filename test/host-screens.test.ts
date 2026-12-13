@@ -74,11 +74,11 @@ test('the room: two tables pushed together are one, and every table says its sta
   const { app, evening } = await friday(t, '20:16'), plan = (of: any, more: object = {}) => parts.roomPlan(of, ui(more)).map((one: any) => one.tables.join('+'));
   assert.deepEqual(plan(evening), ['1', '2', '3', '4', '5+6', '7+8', '9', '10']);
   const text = parts.room(evening, ui()).text;
-  for (const words of ['Tables 5 and 6: Ivan Petrov, 16 min late: decide', 'Table 2: Hugo Lindqvist, Seated, Needed 20:30', 'Table 10: William Ashdown, Seated, until 20:30']) assert.ok(text.includes(words), words);
+  for (const words of ['Tables 5 and 6: Ivan Petrov, 16 min late: decide', 'Table 2: Hugo Lindqvist, Seated, Next 20:30', 'Table 10: William Ashdown, Seated, until 20:30']) assert.ok(text.includes(words), words);
   const sofia = named(evening, 'Sofia');
   assert.ok(sofia.moveTo.length > 0); assert.equal((parts.room(evening, ui({ open: sofia.id, move: 'choose' })).text.match(/aria-label="Move to /g) ?? []).length, sofia.moveTo.length);
-  // 5 is taken by somebody else when the seven come later: then the two aren't one yet
-  app.setTime('12:00', '2026-12-19'); await app.book({ name: 'Early Four', people: 4, time: '17:30', day: '2026-12-19' }); await app.book({ name: 'Later Eight', people: 7, time: '19:30', day: '2026-12-19' });
+  // On Saturday Mateo's eight have 5 and 6 at 19:30, but somebody else has 5 before them: until then the two aren't one
+  app.setTime('12:00', '2026-12-19'); await app.book({ name: 'Early Four', people: 4, time: '17:30', day: '2026-12-19' });
   const saturday = await app.evening();
   assert.deepEqual(plan(saturday), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
 });
