@@ -1,32 +1,212 @@
-// Tonight, in a first plain version: the list, kept fresh. The buttons and the room come with the finished page.
-import { get, keepFresh, post } from '/shared/api.js';
-import { $, draw, find, html } from '/shared/html.js';
-import { dayName, people } from '/shared/words.js';
+// The host's evening: asks the server every few seconds, shows the answer, and sends what the host taps. What it looks like is in parts.js.
+import { ApiError, get, keepFresh, newRequestId, post } from '../shared/api.js';
+import { $, find, html, tapped } from '../shared/html.js';
+import { dayName } from '../shared/words.js';
+import { findBooking, legend, list, needs, needsYou, news, room, sums } from './parts.js';
+import { patch } from './patch.js';
 
-const capital = text => text[0].toUpperCase() + text.slice(1);
-const WORDS = { booked: 'Booked', due: 'Due now', late: 'Late', kept: 'Kept', decide: 'Late: decide', seated: 'Seated', asked: 'Waits for your answer', left: 'Left', given: 'Table given away' };
+const ui = { open: null, move: null, others: null, finished: false, fresh: new Set() };
+let evening = null, lost = null, message = null;
 
-function show({ now, pretendTime, evening, open, sums, bookings, questions, door }) {
-  $('practice').hidden = !pretendTime;
-  $('practice').textContent = pretendTime ? `Practice: the time is pretended. It isn't really ${now.time} on ${dayName(now.day)}.` : '';
-  $('day').textContent = `Tonight, ${dayName(evening)}`; $('clock').textContent = now.time;
-  draw($('evening'), html`
-    <h1>Tonight</h1>
-    <p class="num">${people(sums.guests)} tonight, ${sums.seated} at the tables, ${sums.toCome} still to come, ${sums.late} late, ${sums.waitingForAnswer} waiting for an answer</p>
-    ${!open && html`<p class="tell">Closed today.</p>`}
-    ${door.length > 0 && html`<p class="tell">At the door: ${door.map(one => `${one.name} (${one.people})`).join(', ')}</p>`}
-    ${questions.filter(one => one.day !== evening).map(one => html`<p class="tell ask">${one.name} asks for ${people(one.people)} on ${dayName(one.day)} at ${one.time}.</p>`)}
-    ${bookings.length === 0 ? html`<p class="soft">Nobody has booked for tonight yet.</p>` : html`<table class="tonight">
-      <tr><th>Time</th><th>Name</th><th>People</th><th>Table</th><th>Now</th><th>Phone</th><th>Note</th></tr>
-      ${bookings.map(one => html`<tr><td class="num">${one.time}</td><td><b>${one.name}</b></td><td>${one.people}</td><td>${capital(one.tablesText)}${one.byWindow && ', window'}</td>
-        <td><span class="chip is-${one.state}">${WORDS[one.state]}${one.minutesLate > 0 && html`, ${one.minutesLate} min`}</span>${one.pastPlanned && html`<br><small>planned until ${one.until}</small>`}${one.next?.near && html`<br><small>the next party comes at ${one.next.time}</small>`}</td>
-        <td class="num">${one.phone}</td><td>${one.note}</td></tr>`)}</table>`}`);
-}
-keepFresh(async () => {
-  try { show(await get('/api/host/evening')); }
-  catch (error) {
-    if (error.status === 401) return location.replace('/host/sign-in');
-    if (!find('#evening h1')) draw($('evening'), html`<p class="tell stop" role="alert">${error.message}</p>`);
+// SHOWING
+const scroller = () => document.scrollingElement;
+const byKey = key => key && find(`[data-key="${CSS.escape(key)}"]`);
+const hand = { x: -1, y: -1, moved: 0, down: false };      // where the pointer is, and when it last did something
+const movedAt = new WeakMap();                             // when a button came to where it is now
+const SETTLED = 700;                                       // ms: somebody who taps sooner was aiming at what stood there before
+
+// The booking under the pointer, the one in use or the open one stays where it is on the screen, whatever comes or goes above it.
+function holdStill(work) {
+  const body = $('list'), busy = performance.now() - hand.moved < 5000 || ui.open !== null || body.contains(document.activeElement);
+  const focused = /** @type {any} */ (document.activeElement), under = document.elementFromPoint(hand.x, hand.y)?.closest('#list article, #adding'), used = focused?.closest('#list article, #adding');
+  const inSight = [...body.querySelectorAll('article')].filter(one => { const { bottom } = one.getBoundingClientRect(); return bottom > $('top').getBoundingClientRect().bottom; });
+  /** @type {{ one: any, key: string, top: number }[]} */ const places = busy || scroller().scrollTop > 0 ? [under, used, ui.open !== null && byKey(`b${ui.open}`), ...inSight].filter(Boolean).map((/** @type {any} */ one) => ({ one, key: one.dataset.key, top: one.getBoundingClientRect().top })) : [];
+  const before = new Map([...document.querySelectorAll('button')].map(one => [one, one.getBoundingClientRect()]));
+  const focusKey = focused?.dataset?.key, focusOn = focused?.closest('article')?.dataset.key?.slice(1) ?? focusKey?.split(':')[1];
+  work();
+  if (focused && focused !== document.body && !focused.isConnected) (byKey(focusKey) ?? byKey(`open:${focusOn}`) ?? byKey(`d${focusOn}`)?.querySelector('button') ?? $('needs-title')).focus({ preventScroll: true });
+  for (const { one, key, top } of places) {
+    const now = one.isConnected ? one : byKey(key);
+    if (!now) continue;
+    const by = now.getBoundingClientRect().top - top;
+    if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
+    break;
   }
+  for (const one of document.querySelectorAll('button')) {
+    const was = before.get(one), is = one.getBoundingClientRect();
+    if (!was || Math.abs(was.top - is.top) > 6 || Math.abs(was.left - is.left) > 6) movedAt.set(one, performance.now());
+  }
+}
+function show() {
+  holdStill(() => {
+    patch($('news'), evening ? news(evening, { message, lost }) : html`${lost && html`<p class="news stop"><span>${lost.offline ? "There's no connection to the app." : 'The app has a problem.'} We keep trying.</span></p>`}`);
+    if (!evening) return;
+    const { keys } = needsYou(evening), many = keys.length, { now, pretendTime } = evening;
+    $('practice').hidden = !pretendTime;
+    $('practice').textContent = pretendTime ? `Practice: the time is pretended. It isn't really ${now.time} on ${dayName(now.day)}.` : '';
+    $('day').textContent = `Tonight, ${dayName(evening.evening)}`;
+    $('clock').textContent = now.time; $('clock').parentElement.classList.toggle('old', !!lost);
+    $('clock-note').hidden = !lost && !pretendTime; $('clock-note').textContent = lost ? 'not up to date' : 'pretended';
+    patch($('sums'), sums(evening));
+    $('jump').hidden = many === 0; $('jump').textContent = `${many} ${many === 1 ? 'needs' : 'need'} you`;
+    $('jump').className = `jump ${keys.some(one => /^(decide|needed)/.test(one.key)) ? 'is-decide' : 'is-asked'} ${keys.some(one => ui.fresh.has(one.key)) ? 'fresh' : ''}`;
+    document.title = `${many ? `(${many}) ` : ''}Tonight · The Restaurant`;
+    $('needs-title').textContent = many ? 'Needs you now' : 'Nothing needs you now';
+    $('add').hidden = false;
+    patch($('needs'), needs(evening, ui)); patch($('evening'), list(evening, ui));
+    $('room-time').textContent = `At ${now.time}`; patch($('room'), room(evening, ui));
+    if (!$('legend').children.length) patch($('legend'), legend());
+    showAdding();
+  });
+}
+// What comes by itself waits until the hand is still: a list that changes on the way to a button is as bad as one that changes under the finger.
+let waiting;
+function showSoon(since = performance.now()) {
+  clearTimeout(waiting);
+  const now = performance.now(), moving = hand.down || now - hand.moved < SETTLED;
+  if (moving && now - since < 6000) waiting = setTimeout(() => showSoon(since), 200); else show();
+}
+addEventListener('pointermove', event => { if (event.pointerType === 'mouse') Object.assign(hand, { x: event.clientX, y: event.clientY, moved: performance.now() }); }, { passive: true });
+addEventListener('pointerdown', event => Object.assign(hand, { x: event.clientX, y: event.clientY, moved: performance.now(), down: true }), true);
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => Object.assign(hand, { moved: performance.now(), down: false }), true);
+
+function aloud(text) { $('aloud').textContent = $('aloud').textContent === text ? `${text} ` : text; }
+function say(name, text, problem = false) {
+  message = text ? { name, text, problem, until: Date.now() + (problem ? 60_000 : 30_000) } : null;
+  if (text) aloud(`${name ? `${name}: ` : ''}${text}`);
+}
+setInterval(() => { if (message && message.until < Date.now()) { message = null; showSoon(); } }, 1000);
+
+// ASKING THE SERVER
+let known = null;
+function take(next, byHost = false) {
+  if (evening && !byHost && ui.open !== null && findBooking(evening, ui.open) && !findBooking(next, ui.open)) {     // open a moment ago, and now cancelled by the guest or answered by a colleague
+    const { name, time } = findBooking(evening, ui.open);
+    say(name, `The booking for ${time} isn't on the list any more. It was cancelled, or a colleague has answered it.`, true);
+    ui.open = ui.move = null;
+  }
+  const one = ui.open !== null && findBooking(next, ui.open);
+  if (ui.move && !(one && one.can.move)) ui.move = null;
+  if (Array.isArray(ui.move) && !one.moveTo.some(spot => String(spot.tables) === String(ui.move))) { ui.move = 'choose'; say(one.name, 'That table has just been taken. These are still free.', true); }
+
+  const { keys } = needsYou(next), news = known ? keys.filter(({ key }) => !known.has(key)) : [];
+  known = new Set(keys.map(({ key }) => key));
+  for (const { key } of news) { ui.fresh.add(key); setTimeout(() => { ui.fresh.delete(key); showSoon(); }, 60_000); }
+  if (news.length && !byHost) aloud(news.map(({ text }) => text).join(' '));
+  evening = next;
+}
+const within = (work, seconds) => Promise.race([work, new Promise((_, fail) => setTimeout(() => fail(new ApiError(0, { error: { code: 'offline', message: '' } })), seconds * 1000))]);
+const signIn = () => location.replace('/host/sign-in');
+
+// An answer that was on its way while the host did something shows how it was before, so it's left out.
+let posts = 0, flying = 0, newest = 0;
+async function ask() {
+  const at = posts;
+  try {
+    const next = await within(get('/api/host/evening'), 10);
+    if (flying || at !== posts) return;
+    if (lost) { lost = null; aloud('Connected again.'); }
+    take(next);
+  } catch (error) {
+    if (error.status === 401) return signIn();
+    if (!lost) aloud(error.code === 'offline' ? 'No connection.' : 'The app has a problem.');
+    lost = { offline: error.code === 'offline' };
+  }
+  showSoon();
+}
+keepFresh(ask);
+setInterval(() => { if (document.hidden) ask(); }, 15_000);     // keepFresh rests while another tab is in front, but the number in this tab's title has to stay right
+
+// Sends one thing the host did. Gives back the server's answer, or the refusal; both are on the screen already.
+async function send(path, input, name) {
+  const mine = ++posts; flying++;
+  const took = body => { if (body && mine > newest) { newest = mine; lost = null; take(body, true); } };
+  try {
+    const { done, evening: next } = await within(post(path, input), 10);
+    took(next); say(name, done.message);
+    return { done };
+  } catch (error) {
+    if (error.status === 401) { signIn(); return { error }; }
+    took(error.evening);
+    if (error.code === 'offline') lost = { offline: true };
+    if (error.code !== 'window_promise') say(name, error.code === 'offline' ? "No answer came, so we don't know whether this was done. Look again when the connection is back." : error.message, true);
+    return { error };
+  } finally { flying--; }
+}
+
+// WHAT THE HOST DOES
+const sending = new Set();
+async function act(button, action, id, input = {}) {
+  if (sending.has(id)) return;
+  const name = (findBooking(evening, id) ?? evening.door.find(one => one.id === id))?.name ?? '';
+  sending.add(id); button.setAttribute('aria-busy', 'true');
+  const { error } = await send(`/api/host/bookings/${id}/${action}`, input, name);
+  sending.delete(id); button.removeAttribute('aria-busy');
+  if (!error) { if (ui.open === id) ui.open = ui.move = null; ui.others = null; if (action === 'give') message = null; }       // "given away" stands beside its Undo already
+  else if (error.code === 'window_promise' && ui.open === id) ui.move = input.tables;
+  show();
+}
+const bring = () => byKey(`b${ui.open}`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+function open(id, move = null) {
+  ui.open = id; ui.move = move;
+  show(); bring();
+}
+const HERE = {
+  open: id => open(ui.open === id ? null : id),
+  show: id => { open(id); byKey(`open:${id}`)?.focus({ preventScroll: true }); },                                     // from the room to the list
+  'move-next': id => { open(id, 'choose'); byKey('choices')?.querySelector('button')?.focus({ preventScroll: true }); },
+  choose: () => open(ui.open, 'choose'), stay: () => open(ui.open),
+  others: id => { ui.others = ui.others === id ? null : id; show(); },
+  finished: () => { ui.finished = !ui.finished; show(); },
+};
+document.addEventListener('click', event => {
+  const button = tapped(event, 'button[data-do]');
+  if (!button || !evening) return;
+  const { do: what, id, tables, anyway } = button.dataset;
+  if (HERE[what]) return HERE[what](Number(id));
+  if (event.detail > 0 && performance.now() - (movedAt.get(button) ?? -Infinity) < SETTLED) return;                  // this button has only just come under the finger
+  const spot = tables && { tables: tables.split(',').map(Number) };
+  if (what !== 'move') return act(button, what, Number(id), spot || {});
+  const one = findBooking(evening, ui.open), choice = one?.moveTo.find(other => String(other.tables) === tables);
+  if (choice?.breaksPromise && !anyway) open(ui.open, spot.tables);                                                   // the warning; the server asks for it too
+  else act(button, 'move', ui.open, anyway ? { ...spot, breakPromise: true } : spot);
 });
-$('sign-out').addEventListener('click', async () => { await post('/api/host/sign-out').catch(() => {}); location.replace('/host/sign-in'); });
+addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (document.activeElement?.closest('#adding')) return closeAdding();
+  if (ui.open === null) return;
+  const id = ui.open;
+  if (ui.move) open(id); else open(null);
+  (byKey(ui.open === null ? `open:${id}` : 'choose') ?? $('needs-title')).focus({ preventScroll: true });
+});
+$('jump').addEventListener('click', () => { scroller().scrollTo({ top: 0 }); $('list').scrollIntoView({ block: 'start' }); $('needs-title').focus({ preventScroll: true }); });
+$('sign-out').addEventListener('click', async () => { await post('/api/host/sign-out').catch(() => {}); signIn(); });
+new ResizeObserver(() => document.documentElement.style.setProperty('--top', `${$('top').offsetHeight}px`)).observe($('top'));
+
+// PEOPLE AT THE DOOR. The form stands in index.html, so nothing that comes from outside touches what's being typed.
+const form = { open: false, people: null, requestId: newRequestId(), problem: '', busy: false };
+function showAdding() {
+  $('adding').hidden = !form.open; $('add').textContent = form.open ? 'Close' : 'Add people at the door'; $('add').setAttribute('aria-expanded', String(form.open));
+  patch($('door-people'), html`${Array.from({ length: evening.limits.people }, (_, i) => i + 1).map(many => html`<button type="button" data-key="people:${many}" data-people="${many}" aria-pressed="${form.people === many}">${many}</button>`)}`);
+  $('door-name').maxLength = evening.limits.name;
+  $('door-problem').textContent = form.problem; $('door-problem').hidden = !form.problem;
+  $('door-name').setAttribute('aria-invalid', String(form.problem !== '' && !$('door-name').value.trim()));
+}
+function closeAdding() { form.open = false; form.problem = ''; show(); $('add').focus(); }
+$('add').addEventListener('click', () => { if (form.open) return closeAdding(); form.open = true; show(); $('door-name').focus(); });
+$('door-people').addEventListener('click', event => { const many = tapped(event, '[data-people]')?.dataset.people; if (many) { form.people = Number(many); form.problem = ''; show(); } });
+$('adding').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (form.busy) return;
+  const name = $('door-name').value.trim();
+  form.problem = !name ? 'Please fill in a name.' : !form.people ? 'Please choose how many people.' : '';
+  if (form.problem) { show(); return (name ? find('#door-people button') : $('door-name')).focus(); }
+  form.busy = true;
+  const { error } = await send('/api/host/door', { requestId: form.requestId, name, people: form.people }, name);
+  form.busy = false;
+  if (!error || error.code !== 'offline') form.requestId = newRequestId();                                           // without an answer the same one goes again, so that nobody is on the list twice
+  if (error) form.problem = error.code === 'offline' ? 'No answer came. Please try again: nobody will be on the list twice.' : error.code === 'request_used' ? 'The first try did arrive: please look at the list.' : Object.values(error.error.fields ?? {})[0] ?? error.message;
+  else { $('door-name').value = ''; form.people = null; form.open = false; form.problem = ''; }
+  show();
+  if (!error) $('add').focus({ preventScroll: true });
+});
