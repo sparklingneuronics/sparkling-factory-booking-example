@@ -1,0 +1,112 @@
+// The host's screen: what it draws from the real server's answers. The pieces are plain text here, no browser is needed.
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { busyEvening } from '../scripts/evening.ts';
+import { openApp, type App } from './app.ts';
+
+const parts = await import(new URL('../web/host/parts.js', import.meta.url).href);
+const ui = (more: object = {}) => ({ open: null, move: null, others: null, finished: false, fresh: new Set<string>(), ...more });
+const drawn = (evening: any, more: object = {}) => parts.needs(evening, ui(more)).text + parts.list(evening, ui(more)).text;
+const keysOf = (text: string) => [...text.matchAll(/<button[^>]*data-key="([^"]+)"/g)].map(match => match[1]!);
+const keys = (evening: any, more: object = {}) => keysOf(drawn(evening, more));
+const needing = (evening: any) => parts.needsYou(evening).keys.map((one: any) => one.key.split(':')[0]);
+const named = (evening: any, name: string) => [...evening.bookings, ...evening.questions, ...evening.door].find((one: any) => one.name.startsWith(name));
+
+async function friday(t: TestContext, time: string, made = '20:10') {
+  const app = await openApp(t, time), links = busyEvening(app.db, made);
+  return { app, evening: await app.evening(), link: (name: string) => links.find(one => one.name.startsWith(name))!.link };
+}
+const ACTIONS = { arrived: 'arrived', keep: 'keep', give: 'give', undo: 'undo', here: 'here', left: 'left', answer: 'yes', move: 'choose' };
+// Opens every booking in turn and compares the buttons with what the server allows.
+async function onlyWhatsPossible(app: App) {
+  const evening = await app.evening();
+  for (const one of [...evening.bookings, ...evening.questions]) {
+    const text = drawn(evening, { open: one.id }), article = text.split('<article').find((part: string) => part.includes(`data-key="b${one.id}"`));
+    if (!article) { assert.ok(one.atDoor, one.name); continue; }
+    const there = keysOf(`<article${article}`);
+    for (const [can, action] of Object.entries(ACTIONS)) assert.equal(there.includes(action === 'choose' ? action : `${action}:${one.id}`), one.can[can], `${one.name}, ${one.state}: ${action}`);
+    assert.equal(there.includes(`no:${one.id}`), one.can.answer);
+    assert.equal(new Set(there).size, there.length, 'every key once');
+  }
+  assert.ok(!/aria-(expanded|pressed)=""/.test(drawn(evening)), 'open or closed is always said');
+  const all = keys(evening); assert.equal(new Set(all).size, all.length, 'every key once on the page');
+}
+
+test('a booking shows the buttons that the server allows, and no others, the whole evening long', async t => {
+  const { app } = await friday(t, '16:40', '16:40');
+  for (const time of ['16:40', '19:20', '20:05', '20:12', '20:16', '21:45', '23:59']) { app.setTime(time); await onlyWhatsPossible(app); }
+  const late = await friday(t, '20:15'), { id } = named(late.evening, 'Daniel');
+  await late.app.act(named(late.evening, 'Ivan').id, 'keep'); await onlyWhatsPossible(late.app);
+  await late.app.act(id, 'give'); await onlyWhatsPossible(late.app);
+  await late.app.act(id, 'here'); await onlyWhatsPossible(late.app);
+});
+test('what can\'t be taken back, and "Give away", stand apart from the other buttons and never in a closed row', async t => {
+  const { evening } = await friday(t, '20:16'), [ivan, maya, mateo] = ['Ivan', 'Maya', 'Mateo'].map(name => named(evening, name));
+  const closed = drawn(evening), [near, apart] = [closed.indexOf(`data-key="keep:${ivan.id}"`), closed.indexOf(`data-key="give:${ivan.id}"`)];
+  assert.ok(near > 0 && near < apart); assert.match(closed.slice(near, apart), /<div class="apart"/);
+  assert.match(closed.slice(closed.indexOf(`data-key="yes:${mateo.id}"`), closed.indexOf(`data-key="no:${mateo.id}"`)), /<div class="apart"/);
+  assert.ok(!keys(evening).includes(`left:${maya.id}`)); assert.ok(keys(evening, { open: maya.id }).includes(`left:${maya.id}`));
+});
+test('what needs the host stands on top, in order, and isn\'t repeated in the evening', async t => {
+  const { app, evening } = await friday(t, '20:16');
+  assert.deepEqual(needing(evening), ['decide', 'decide', 'needed', 'asked']);
+  assert.match(parts.needs(evening, ui()).text, /Priya Raman, 4 people at the door, would fit here/);
+  assert.match(parts.needs(evening, ui()).text, /Table 2 is needed at 20:30[^]*Hugo Lindqvist[^]*Next: Sofia Marchetti/);
+  assert.ok(!parts.list(evening, ui()).text.includes('Ivan Petrov'));
+  for (const one of evening.bookings) assert.ok(drawn(evening, { finished: true }).includes(one.name), one.name);
+
+  await app.act(named(evening, 'Daniel').id, 'give');
+  const after = await app.evening();
+  assert.deepEqual(needing(after), ['decide', 'needed', 'seat', 'asked'], 'the table given away needs nothing');
+  assert.ok(keys(after).includes(`undo:${named(after, 'Daniel').id}`), 'but keeps its place and its Undo');
+  assert.match(parts.news(after, { message: null, lost: null }).text, /Daniel Okonkwo:<\/b> table 9 was given away\. Nobody has it yet\.[^]*data-key="undo-top:/);
+  assert.ok(keys(after).includes(`seat:${named(after, 'Priya').id}:9`));
+});
+test('a party that was given away and turns up: on the list at the door, then at the table the button names', async t => {
+  const { app, evening } = await friday(t, '20:16'), { id } = named(evening, 'Daniel'), priya = named(evening, 'Priya');
+  await app.act(id, 'give'); await app.act(priya.id, 'seat', { tables: [9] });
+  assert.ok(!parts.news(await app.evening(), { message: null, lost: null }).text.includes('undo'));
+  assert.ok(keys(await app.evening()).includes(`here:${id}`));
+  await app.act(named(evening, 'William').id, 'left'); await app.act(id, 'here');
+  const back = await app.evening();
+  assert.ok(keys(back).includes(`seat:${id}:10`)); assert.match(parts.needs(back, ui()).text, /booked for 20:00, the table was given away/);
+});
+test('the room: two tables pushed together are one, and every table says its state in words', async t => {
+  const { app, evening } = await friday(t, '20:16'), plan = (of: any, more: object = {}) => parts.roomPlan(of, ui(more)).map((one: any) => one.tables.join('+'));
+  assert.deepEqual(plan(evening), ['1', '2', '3', '4', '5+6', '7+8', '9', '10']);
+  const text = parts.room(evening, ui()).text;
+  for (const words of ['Tables 5 and 6: Ivan Petrov, 16 min late: decide', 'Table 2: Hugo Lindqvist, Seated, Next 20:30', 'Table 10: William Ashdown, Seated, until 20:30']) assert.ok(text.includes(words), words);
+  const sofia = named(evening, 'Sofia');
+  assert.ok(sofia.moveTo.length > 0); assert.equal((parts.room(evening, ui({ open: sofia.id, move: 'choose' })).text.match(/aria-label="Move to /g) ?? []).length, sofia.moveTo.length);
+  // On Saturday Mateo's eight have 5 and 6 at 19:30, but somebody else has 5 before them: until then the two aren't one
+  app.setTime('12:00', '2026-12-19'); await app.book({ name: 'Early Four', people: 4, time: '17:30', day: '2026-12-19' });
+  const saturday = await app.evening();
+  assert.deepEqual(plan(saturday), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+});
+test('moving away from the window: the warning comes first, with the window table that is still free', async t => {
+  const app = await openApp(t, '12:00'), { id, tables } = await app.book({ wish: 'window' }), evening = await app.evening(), one = named(evening, 'Maya');
+  assert.equal(one.windowPromise, 'kept');
+  const inside = one.moveTo.find((spot: any) => spot.breaksPromise), text = drawn(evening, { open: id, move: inside.tables });
+  assert.match(text, /Maya Lindgren was promised the window[^]*Table \d isn&#39;t by the window\. Table \d is, and it&#39;s free\./); assert.match(text, /data-do="choose">Go back[^]*Move anyway/);
+  assert.ok(!keysOf(text).some(key => /^(arrived|give|left)/.test(key)));
+  const refused = await app.act(id, 'move', { tables: inside.tables }); assert.equal(refused.body.error.code, 'window_promise');
+  await app.act(id, 'move', { tables: inside.tables, breakPromise: true });
+  assert.match(drawn(await app.evening(), { open: id }), /The window, but moved away from it/); assert.notDeepEqual(app.tablesOf(id), tables);
+});
+test('one opened booking tells everything the host may know', async t => {
+  const { evening } = await friday(t, '20:16'), { id } = named(evening, 'Ivan'), text = drawn(evening, { open: id });
+  for (const words of ['Ivan Petrov', '07700 900387', 'One high chair, please', 'Tables 5 and 6, inside', '22:30', '20:15', 'Said 20 minutes, about 20:20']) assert.ok(text.includes(words), words);
+  assert.match(drawn(evening, { open: named(evening, 'Maya').id }), /The window, promised[^]*20:02/);
+});
+test('what somebody typed is never run, wherever it\'s shown', async t => {
+  const app = await openApp(t, '12:00'), evil = '<img src=x onerror=alert(1)>"\'';
+  const { id } = await app.book({ name: evil, note: evil, wish: 'window' }); await app.book({ name: evil, note: evil, people: 8, time: '20:30' }); await app.door(2, evil);
+  const evening = await app.evening(), all = { open: id, move: null };
+  for (const text of [drawn(evening), drawn(evening, all), drawn(evening, { ...all, move: 'choose' }), drawn(evening, { ...all, move: [5] }), parts.room(evening, ui(all)).text, parts.news(evening, { message: { name: evil, text: evil }, lost: null }).text]) {
+    assert.ok(text.includes('&lt;img')); assert.ok(!text.includes('<img') && !text.includes(evil));
+  }
+});
+test('an empty evening and a closed one say so', async t => {
+  const app = await openApp(t, '18:00'); assert.match(drawn(await app.evening()), /Nobody has booked for tonight yet/); assert.deepEqual(needing(await app.evening()), []);
+  app.setTime('18:00', '2026-12-21'); assert.match(drawn(await app.evening()), /Closed today/);
+});
