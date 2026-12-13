@@ -13,6 +13,7 @@ let free = null;                                           // the newest answer 
 let lost = null;                                           // a choice that stopped being possible, see tidy()
 let wrong = {};                                            // what's missing or wrong, by field, in the server's words
 let problem = null, away = '';                             // why booking didn't work; why the free times can't be asked just now
+let old = false;                                           // shown again by the browser as it was left: nothing is called free until the server has been asked
 let sending = false, arrived = false;                      // arrived: the page has said that an earlier try is a booking already
 let opens = '';                                            // the booking page that was just asked for. The way there may be slow or fail, so this page stays usable
 let ours = false, tries = 0;                               // ours: since the newest answer the guest has booked or changed the number, so a time that's gone isn't somebody else's doing
@@ -23,7 +24,7 @@ async function load() {
     away = `${trouble(error)} We keep trying.${free ? ' What you typed stays here.' : ''}`;
   });
   if (answer && asked === chosen.people && before === tries) {     // otherwise the guest has changed the number or tapped "Book table" meanwhile: "full" may be their own booking, and a newer answer comes
-    free = answer; away = '';
+    free = answer; away = ''; old = false;
     const now = booking.unsure() && !ours ? null : tidy(free, chosen, ours);      // the same when the answer to their booking got lost
     ours = false;
     if (now) { lost = now; say(now.text); }
@@ -32,29 +33,32 @@ async function load() {
 }
 
 // THE PAGE
+const nothingOn = day => !day.times.some(one => one.any);
+const nothingText = () => `Nothing is free for ${people(chosen.people)} on ${dayName(chosen.day)}${chosen.day === free.now.day ? ' any more' : ''}. Please try another day.`;
 const choice = (set, value, label, can = true, name = '') => html`<button type="button" id="${set}-${value}" data-set="${set}" data-value="${value}" aria-pressed="${String(chosen[set] === value)}" ${can ? '' : html`disabled`} aria-label="${name || label}">${label}</button>`;
 const jump = (place, { time, wish }, label) => html`<button type="button" id="${place}-${time}-${wish}" data-set="instead" data-value="${time} ${wish}">${label}</button>`;
 const missing = field => wrong[field] && html`<p class="wrong" id="${field}-wrong">${wrong[field]}</p>`;
-const group = (field, title, more, inside) => html`<div class="field" role="group" aria-labelledby="${field}-title" aria-describedby="${field}-wrong"><div class="title"><h2 id="${field}-title">${title}</h2>${more && html`<span>${more}</span>`}</div>${inside}${missing(field)}</div>`;
+const group = (field, title, more, inside, canChoose = true) => html`<div class="field" role="group" aria-labelledby="${field}-title" aria-describedby="${field}-wrong"><div class="title"><h2 id="${field}-title">${title}</h2>${more && html`<span>${more}</span>`}</div>${inside}${canChoose && missing(field)}</div>`;
 
 function choices() {
-  const day = dayIn(free, chosen), slot = slotIn(free, chosen), { time } = chosen, small = fitsWindow(free, chosen), nothing = !day.times.some(one => one.any);
-  const near = time && small && !slot?.window ? windowTimes(free, chosen, time) : [];
-  const atWindow = !small ? `Window tables seat up to ${free.windowSeats}` : !time ? 'Choose a time first' : slot?.window ? `Free at ${time}` : `Full at ${time}`;
+  const day = dayIn(free, chosen), slot = slotIn(free, chosen), { time } = chosen, small = fitsWindow(free, chosen), nothing = !old && nothingOn(day);
+  const near = !old && time && small && !slot?.window ? windowTimes(free, chosen, time) : [];
+  const asking = away ? "We can't ask what's free just now" : "Asking what's free...";
+  const atWindow = old ? asking : !small ? `Window tables seat up to ${free.windowSeats}` : !time ? 'Choose a time first' : slot?.window ? `Free at ${time}` : `Full at ${time}`;
   const anywhere = small ? 'We pick the table' : chosen.people > free.limits.atOnceUpTo ? 'We look for room' : 'We find the room';
   return html`
     ${group('people', 'How many people?', '', html`<div class="four">${Array.from({ length: free.limits.people }, (_, i) => choice('people', i + 1, i + 1))}</div>
       <p class="soft">More than ${free.limits.people}? Please ${callUs(free.phone)}.</p>`)}
     ${group('day', 'Which day?', dayName(chosen.day), html`<div class="seg days">${free.days.map(one => choice('day', one.day, html`<small>${one.open ? shortDay(one.day, free.now.day) : 'Closed'}</small>${dateOf(one.day)}`, one.open, dayName(one.day) + (one.open ? '' : ', closed')))}</div>`)}
-    ${group('time', 'What time?', day.times.some(one => one.window) && html`${icon('window')} window table free`, html`
-      <div class="times num">${day.times.map(one => choice('time', one.time, html`${one.time}${one.window && html` ${icon('window')}`}`, one.any, one.time + (one.window ? ', window table free' : one.any ? '' : ', not free')))}</div>
+    ${group('time', 'What time?', old ? asking : day.times.some(one => one.window) && html`${icon('window')} window table free`, html`
+      <div class="times num${old && ' asking'}">${day.times.map(one => choice('time', one.time, html`${one.time}${one.window && !old && html` ${icon('window')}`}`, one.any && !old, one.time + (old ? '' : one.window ? ', window table free' : one.any ? '' : ', not free')))}</div>
       ${lost && html`<p class="tell late above"><b>${lost.text}</b></p>`}
-      ${nothing && html`<p class="tell">Nothing is free for ${people(chosen.people)} on ${dayName(chosen.day)}${day.day === free.now.day && ' any more'}. Please try another day.</p>`}`)}
-    ${group('wish', 'Where?', '', html`<div class="where">${choice('wish', 'window', html`By the window<small>${atWindow}</small>`, !!slot?.window, `By the window. ${atWindow}`)}${choice('wish', 'any', html`Anywhere<small>${anywhere}</small>`, true, `Anywhere. ${anywhere}`)}</div>
+      ${nothing && html`<p class="tell">${nothingText()}</p>`}`, !nothing)}
+    ${group('wish', 'Where?', '', html`<div class="where">${choice('wish', 'window', html`By the window<small>${atWindow}</small>`, !!slot?.window && !old, `By the window. ${atWindow}`)}${choice('wish', 'any', html`Anywhere<small>${anywhere}</small>`, true, `Anywhere. ${anywhere}`)}</div>
       ${near.length > 0 && html`<div class="stack">${near.map(one => jump('near', { time: one.time, wish: 'window' }, `${one.time} by the window`))}</div>`}`)}`;
 }
 function summary() {
-  const slot = slotIn(free, chosen), asks = chosen.people > free.limits.atOnceUpTo, others = lost ? instead(free, chosen, lost) : [];
+  const slot = slotIn(free, chosen), asks = chosen.people > free.limits.atOnceUpTo, others = lost && !old ? instead(free, chosen, lost) : [];
   return html`
     ${lost && html`<div class="tell late stack"><p><b>${lost.text}</b>${others.length > 0 && ' Still free:'}</p>${others.map(one => jump('instead', one, `${one.time}${one.wish && (one.wish === 'window' ? ', by the window' : ', anywhere')}`))}</div>`}
     ${asks && html`<p class="tell ask"><b>For ${chosen.people} people the restaurant says yes or no first.</b> The answer comes on your booking page, not by text or email.</p>`}
@@ -103,9 +107,9 @@ form.addEventListener('click', async event => {
   lost = problem = null; opens = ''; delete wrong[set];
   if (set === 'instead') { delete wrong.time; delete wrong.wish; }
   if (set === 'people') { ours = true; show(); return load(); }     // other times are free for another number
-  lost = tidy(free, chosen, true);
+  if (old) ours = true; else lost = tidy(free, chosen, true);        // while the answer is old, the next one says whether that's possible
   show();
-  const slot = slotIn(free, chosen);
+  const slot = !old && slotIn(free, chosen);
   say(lost?.text ?? (slot && set !== 'wish' ? `${slot.time}. ${slot.window ? 'A window table is free.' : 'No window table is free.'} The table is yours until ${slot.yoursUntil}${chosen.people > free.limits.atOnceUpTo ? ', if the restaurant says yes' : ''}.` : ''));
 });
 form.addEventListener('input', event => {
@@ -147,6 +151,11 @@ function refused({ unsure, arrived: earlier, refused: no }, input) {
 }
 function focusFirstWrong() {
   const field = ['people', 'day', 'time', 'wish', 'name', 'phone', 'note'].find(one => one in wrong);
+  if (field === 'time' && nothingOn(dayIn(free, chosen))) {            // no time can be chosen: another day comes first, and the page says so under the times
+    const day = $(`day-${chosen.day}`);
+    day.focus({ preventScroll: true }); day.closest('.field').scrollIntoView({ block: 'start' });
+    return say(`${nothingText()} ${Object.entries(wrong).filter(([one]) => one !== 'time').map(([, text]) => text).join(' ')}`);
+  }
   const target = field && ($(field) ?? find(`[data-set="${field}"]:not(:disabled)`));
   target?.focus({ preventScroll: true }); target?.closest('.field, div')?.scrollIntoView({ block: 'center' });
   say(Object.values(wrong).join(' '));
@@ -157,7 +166,9 @@ addEventListener('pageshow', async event => {
   if (!event.persisted) return;
   if (arrived) booking.startAgain();
   arrived = false; if (!opens) problem = null;
+  old = true; tries++;                                     // tries: an answer that was on its way when they left is old, too
   show();
+  if (!sending) load();
   const page = opens, answer = page && await get(`/api/bookings/${page.split('/').pop()}`).catch(() => null);
   if (answer && page === opens && telling(answer).off) { opens = ''; problem = null; show(); }      // cancelled there: "booked" isn't true any more
 });

@@ -24,3 +24,23 @@ test('a group of 8 that nobody answered in time reads it on the start page, unti
   assert.equal(page.mine(), 'Your booking Not booked Friday 18 December, 20:00 8 people Sorry, nobody answered in time. Open');
   app.setTime('12:00', '2026-12-19'); await page.comeBack(); assert.equal(page.mine(), ''); assert.equal(stored().includes(link), false);
 });
+
+// 1. WHAT'S MISSING, at the first tap
+test('"Book table" on a day with nothing free: the guest is taken to the days and hears to choose another one, at the first tap', async t => {
+  const app = await openApp(t), { open } = phone(t, app), page = await open('/'), went: string[] = [], day = page.part('day-2026-12-18');
+  app.block([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); await page.comeBack();
+  day.focus = () => { went.push('focus'); }; day.closest = () => ({ scrollIntoView: () => { went.push('scroll'); } });
+  await page.submit(); t.mock.timers.tick(200);
+  assert.deepEqual(went, ['focus', 'scroll']); assert.match(page.part('said').textContent, /^Nothing is free for 2 people on Friday 18 December any more\. Please try another day\. Please choose the window, or anywhere\.$/);
+  assert.doesNotMatch(says(page), /one of the times/); await page.tap('form', { set: 'day', value: '2026-12-19' }); assert.match(says(page), /Please choose one of the times/);
+});
+
+// 2. BACK, to the page as it was left
+test('back to the page as it was left: the free times are asked again at once, and nothing can be tapped until the answer is there', async t => {
+  const app = await openApp(t), { open, net } = phone(t, app), page = await open('/'), can = () => [...(page.part('choices').innerHTML as string).matchAll(/id="time-([\d:]+)"[^>]*aria-pressed="\w+"  ?aria-label/g)].map(match => match[1]);
+  assert.equal(can().length, 9); app.block([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], '17:30', '20:30');
+  let answers = () => {}; const held = new Promise<void>(done => { answers = done; }); net.slow = (_, path) => (path.startsWith('/api/times') ? { back: held } : {});
+  await page.restored(); assert.deepEqual(can(), []); assert.match(says(page), /Asking what's free/);
+  net.slow = () => ({}); net.fails = 'offline'; await page.restored(); assert.deepEqual(can(), []); assert.match(says(page), /We can't ask what's free just now/);
+  net.fails = ''; answers(); await page.settled(); await page.restored(); assert.deepEqual(can(), ['20:30', '21:00', '21:30']); assert.doesNotMatch(says(page), /ask/i);
+});

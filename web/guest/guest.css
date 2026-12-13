@@ -18,6 +18,7 @@
 .times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .times button { padding: 6px 4px; }
 .times button:disabled { text-decoration: line-through; font-weight: 400; }
+.times.asking button { text-decoration: none; }             /* not "not free": we don't know yet */
 .where { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .where button { display: grid; gap: 2px; align-content: start; text-align: left; padding: 10px 12px; }
 .guest button small { font-size: 13px; font-weight: 400; text-wrap: balance; }
