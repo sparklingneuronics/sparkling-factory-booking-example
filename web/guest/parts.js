@@ -1,6 +1,7 @@
 // Small things that both guest pages use.
 import { ApiError } from '../shared/api.js';
 import { $, draw, find, html } from '../shared/html.js';
+import { telling } from './telling.js';
 
 const PICTURES = {
   clock: html`<circle cx="8" cy="8" r="6"/><path d="M8 4.500V8l2.500 1.500"/>`, coming: html`<path d="M2 8h9M7.500 4 11.500 8l-4 4M14 3v10"/>`, check: html`<path d="m2.500 8.500 3.500 3.500 7.500-8"/>`,
@@ -8,6 +9,9 @@ const PICTURES = {
   question: html`<path d="M5.500 6a2.500 2.500 0 1 1 3.600 2.200c-.8.4-1.100.9-1.100 1.600M8 12.300v.4"/>`, gone: html`<path d="m4 4 8 8M12 4l-8 8"/>`, window: html`<path d="M3 2h10v12H3zM8 2v12M3 8h10"/>`,
 };
 export const icon = name => html`<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PICTURES[name]}</svg>`;
+
+// Where a booking stands, in a word or two.
+export const chip = answer => { const { booking: one } = answer, { label, icon: picture } = telling(answer); return html`<span class="chip is-${one.timeOver ? 'over' : one.state}">${icon(picture)}${label}</span>`; };
 
 // Draws only what has changed, and keeps the focus where it was. Otherwise VoiceOver and the keyboard would lose their place every few seconds.
 // What can have the focus needs an id. Is it gone or switched off, the heading gets the focus, or else the whole part (tabindex="-1").

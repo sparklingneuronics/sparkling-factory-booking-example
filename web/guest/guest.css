@@ -28,11 +28,16 @@
   .days button:is(*, :first-child, :last-child) { margin: 0; border-radius: var(--r-small); }
 }
 
-/* a telephone number: easy to hit with a finger, also inside a sentence */
-.call { padding: 12px 0; font-weight: 600; white-space: nowrap; }
+/* a telephone number, or a link: easy to hit with a finger, also inside a sentence */
+.call, .tap { padding: 12px 0; font-weight: 600; white-space: nowrap; }
+
+/* what they've booked already, above the form */
+.mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.mine > div { display: grid; gap: 6px; }
+.mine + .mine { padding-top: 16px; border-top: 1px solid var(--line); }
 
 /* the booking */
-.link { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 14px; }
+.link { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .link span { min-width: 0; overflow-wrap: anywhere; }
 .link button { flex: none; }
 
@@ -45,4 +50,5 @@
   #more { display: block; margin-top: 10px; }
   .guest .page { grid-template-columns: repeat(auto-fit, minmax(364px, 1fr)); align-items: start; gap: 18px; padding: 32px; max-width: 1060px; margin: 0; }
   .guest .box { padding: 24px; }
+  #mine { grid-column: 1 / -1; }
 }

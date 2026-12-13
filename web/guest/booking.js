@@ -2,10 +2,11 @@
 import { get, keepFresh, post } from '../shared/api.js';
 import { $, find, html, tapped } from '../shared/html.js';
 import { dayName, people } from '../shared/words.js';
-import { callUs, icon, say, trouble, update } from './parts.js';
+import { forget, past, remember, unknown } from './mine.js';
+import { callUs, chip, say, trouble, update } from './parts.js';
 import { tableWords, telling } from './telling.js';
 
-const address = `/api/bookings/${location.pathname.split('/')[2]}`, box = $('booking');
+const link = location.pathname.split('/')[2], address = `/api/bookings/${link}`, box = $('booking');
 let answer = null;                                         // the newest answer about this booking
 let view = 'booking';                                      // or the question 'late' or 'cancel'
 let away = '', refusal = '', sending = false, asked = 0, newest = 0;
@@ -13,8 +14,8 @@ let away = '', refusal = '', sending = false, asked = 0, newest = 0;
 const when = one => `${dayName(one.day)}, ${one.time}, ${people(one.people)}`;
 const VIEWS = {
   booking: one => {
-    const { label, icon: picture, title, text, off } = telling(answer), waits = one.state === 'asked' && !one.timeOver, comes = ['booked', 'due', 'late', 'kept', 'decide'].includes(one.state) && !one.timeOver;
-    return html`<span class="chip is-${one.timeOver ? 'over' : one.state}">${icon(picture)}${label}</span>
+    const { title, text, off } = telling(answer), waits = one.state === 'asked' && !one.timeOver, comes = ['booked', 'due', 'late', 'kept', 'decide'].includes(one.state) && !one.timeOver;
+    return html`${chip(answer)}
       <h1 tabindex="-1">${title}</h1>
       ${off ? html`<p class="soft num">${when(one)}</p>` : html`<div><p class="when">${one.time}</p><p>${dayName(one.day)}, ${people(one.people)}</p></div>`}
       ${text && html`<p>${text}</p>`}
@@ -56,10 +57,13 @@ function accept(got, number, words) {
   newest = number;
   const before = answer && news(), was = away;
   answer = got; away = ''; show();
+  const found = past(got) ? forget(link) : remember(link);
+  $('found').hidden = !found; $('not-found').hidden = !!found;
   if (words || (before && before !== news())) say(words ?? news()); else if (was) say('The connection is back.');
 }
 async function refresh() {
   const number = ++asked, got = await get(address).catch(error => {
+    if (unknown(error)) forget(link);
     if (!answer || error.status === 404) { answer = null; return showWithout(error); }
     const was = away;
     away = `${trouble(error)} We keep trying.`; show();    // what was there stays
