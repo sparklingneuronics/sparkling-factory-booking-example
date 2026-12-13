@@ -38,7 +38,7 @@ button, .button { font: 600 16px/1.25 var(--font); min-height: 44px; padding: 8p
 :is(button, .button).main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 :is(button, .button).stop { border-color: var(--stop); color: var(--stop); }
 :is(button, .button).plain { border-color: transparent; background: none; color: var(--accent); padding: 8px 0; }
-button:disabled { cursor: default; color: var(--soft); background: var(--raised); border-color: var(--line); }
+:is(button, .button):disabled { cursor: default; color: var(--soft); background: var(--raised); border-color: var(--line); }
 button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
