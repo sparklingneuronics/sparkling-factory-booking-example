@@ -8,8 +8,8 @@ import { Refusal } from './refusal.ts';
 
 type Answer = { status?: number; body?: unknown; cookie?: string };
 type Input = Record<string, unknown>;
-type Ask = { params: string[]; query: URLSearchParams; input: Input; token: string | undefined };
-type Options = Context & { port: number; signIn?: SignIn; log?: (line: string) => void };
+type Ask = { params: string[]; query: URLSearchParams; input: Input; token: string | undefined; address: string };
+type Options = Context & { port: number; addresses?: Map<string, string>; signIn?: SignIn; log?: (line: string) => void };
 
 const web = new URL('../web/', import.meta.url);
 const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
@@ -21,10 +21,29 @@ const SAFE = {
 const MOST = 10_000;                                        // bytes in one request
 const notFound = () => new Refusal(404, 'not_found', "There's nothing here.");
 
-export function createApp({ db, clock, port, signIn = new SignIn(db), log = line => console.error(line) }: Options): Server {
+// Every address the app may be opened at: this Mac's own two, and those named in EXTRA_ADDRESSES. From what a browser sends as Host to the full address.
+export function addressesFrom(extra: string | undefined, port: number): Map<string, string> {
+  const all = new Map<string, string>();
+  const add = (url: URL) => {
+    for (const host of url.port ? [url.host] : [url.host, `${url.host}:${url.protocol === 'https:' ? 443 : 80}`]) {
+      const other = all.get(host);
+      if (other && other !== url.origin) throw new Error(`EXTRA_ADDRESSES: ${other} and ${url.origin} can't be used together, because the app can't tell them apart. Please keep one of them.`);
+      all.set(host, url.origin);
+    }
+  };
+  for (const host of ['localhost', '127.0.0.1']) add(new URL(`http://${host}:${port}`));
+  if (extra?.trim()) extra.split(',').forEach((text, i) => {
+    const url = /^https?:\/\/[^\s/\\?#@*]+\/?$/i.test(text.trim()) ? URL.parse(text.trim()) : null;
+    // What was typed isn't repeated: there could be a password in it.
+    if (!url || !/^([a-z0-9_][a-z0-9._-]*|\[[0-9a-f:.]+\])$/.test(url.hostname)) throw new Error(`EXTRA_ADDRESSES: address number ${i + 1} can't be used. Write full addresses with commas between them, without a path or a *, such as EXTRA_ADDRESSES="https://tables.example.com,http://192.168.1.20:8500".`);
+    add(url);
+  });
+  return all;
+}
+
+export function createApp({ db, clock, port, addresses = addressesFrom(undefined, port), signIn = new SignIn(db), log = line => console.error(line) }: Options): Server {
   const context: Context = { db, clock }, cookieName = `host_${port}`;          // a browser shares cookies between ports, so each copy of the app has its own
-  const cookie = (value: string, seconds: number) => `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
-  const ourHosts = [`localhost:${port}`, `127.0.0.1:${port}`];
+  const cookie = (value: string, seconds: number, address: string) => `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${address.startsWith('https:') ? '; Secure' : ''}`;
 
   const errorBody = (error: Refusal) => ({ error: { code: error.code, message: error.message, ...error.more } });
   // Whatever the host does, the answer brings the evening as it is now, also after a "no": then somebody else was probably faster.
@@ -42,8 +61,8 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
     'POST /api/bookings/:link/late': ({ params: [link], input }) => ({ body: guestView(context, sayLate(context, link!, input.minutes)) }),
     'POST /api/bookings/:link/cancel': ({ params: [link] }) => ({ body: guestView(context, cancel(context, link!)) }),
 
-    'POST /api/host/sign-in': async ({ input }) => { const { token, seconds } = await signIn.signIn(input.password); return { body: { signedIn: true }, cookie: cookie(token, seconds) }; },
-    'POST /api/host/sign-out': ({ token }) => { signIn.signOut(token); return { body: { signedIn: false }, cookie: cookie('', 0) }; },
+    'POST /api/host/sign-in': async ({ input, address }) => { const { token, seconds } = await signIn.signIn(input.password); return { body: { signedIn: true }, cookie: cookie(token, seconds, address) }; },
+    'POST /api/host/sign-out': ({ token, address }) => { signIn.signOut(token); return { body: { signedIn: false }, cookie: cookie('', 0, address) }; },
     'GET /api/host/evening': () => ({ body: eveningView(context) }),
     'POST /api/host/door': ({ input }) => hostAnswer(() => addAtDoor(context, input), 201),
     'POST /api/host/bookings/:id/:action': ({ params: [id, action], input }) => {
@@ -69,15 +88,15 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
     throw new Refusal(400, 'bad_json', "That isn't a JSON object.");
   }
 
-  // Other sites, and other programs on this Mac with a page in the same browser, can't act for the host.
-  function checkOrigin(req: IncomingMessage) {
+  // Other sites, other programs on this Mac with a page in the same browser, and our own other addresses can't act for the host.
+  function checkOrigin(req: IncomingMessage, address: string) {
     const { origin } = req.headers, site = req.headers['sec-fetch-site'];
-    if ((origin !== undefined && origin !== `http://${req.headers.host}`) || (site !== undefined && site !== 'same-origin')) throw new Refusal(403, 'other_site', "This didn't come from the restaurant's own page.");
+    if ((origin !== undefined && origin !== address) || (site !== undefined && site !== 'same-origin')) throw new Refusal(403, 'other_site', "This didn't come from the restaurant's own page.");
   }
 
-  async function api(req: IncomingMessage, url: URL): Promise<Answer> {
+  async function api(req: IncomingMessage, url: URL, address: string): Promise<Answer> {
     const method = req.method === 'HEAD' ? 'GET' : req.method, path = url.pathname, token = tokenOf(req);
-    if (method !== 'GET') checkOrigin(req);
+    if (method !== 'GET') checkOrigin(req, address);
     // Everything under /api/host/ needs the session, also addresses that don't exist (yet). Only signing in and out doesn't.
     const forHost = path.startsWith('/api/host/') && !['/api/host/sign-in', '/api/host/sign-out'].includes(path);
     const checkSession = () => { if (forHost && !signIn.isSignedIn(token)) throw new Refusal(401, 'sign_in', 'Please sign in.'); };
@@ -86,7 +105,7 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
     if (!route) throw notFound();
     const input = method === 'GET' ? {} : await readInput(req);
     checkSession();                                        // the body may have taken a while, and the host may have signed out meanwhile
-    return route.run({ params: route.path.exec(path)!.slice(1), query: url.searchParams, input, token });
+    return route.run({ params: route.path.exec(path)!.slice(1), query: url.searchParams, input, token, address });
   }
 
   async function page(req: IncomingMessage, res: ServerResponse, path: string) {
@@ -111,10 +130,11 @@ export function createApp({ db, clock, port, signIn = new SignIn(db), log = line
       res.writeHead(status, { ...SAFE, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(cookie ? { 'Set-Cookie': cookie } : {}), ...(status === 413 ? { Connection: 'close' } : {}) }).end(text);
     };
     try {
-      if (!ourHosts.includes(req.headers.host ?? '')) throw new Refusal(403, 'other_host', 'Please open the app at its own address.');
+      const address = addresses.get((req.headers.host ?? '').toLowerCase());        // X-Forwarded headers aren't looked at: anybody can write them
+      if (!address) throw new Refusal(403, 'other_host', 'Please open the app at its own address.');
       let url: URL;
       try { url = new URL(`http://localhost${req.url}`); } catch { throw notFound(); }
-      if (url.pathname.startsWith('/api/')) json(await api(req, url)); else await page(req, res, url.pathname);
+      if (url.pathname.startsWith('/api/')) json(await api(req, url, address)); else await page(req, res, url.pathname);
     } catch (error) {
       if (error instanceof Refusal) return json({ status: error.status, body: errorBody(error) });
       // Only where it happened. The error's own words could repeat a name, and the address could hold a guest's link.

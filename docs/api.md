@@ -19,6 +19,19 @@ Files are served straight from the folder (css, js, svg, png, jpg, webp): change
 - `api.js`: `get(path)`, `post(path, input)`, `newRequestId()`, and `keepFresh(work, seconds)`, which calls `work` now, every few seconds, and when somebody comes back to the page. It waits 10 seconds for an answer, then it's an `ApiError` with `status` 0 and `code` `offline`, as without a connection: what was sent may still have arrived. Refusals arrive as `ApiError` with `status`, `code`, `message`, `error` (everything in `error`) and `evening`.
 - `words.js`: `dayName('2026-12-18')` is "Friday 18 December"; `shortDay`, `dateOf`, `count`, `people`.
 
+## Which addresses it answers at
+
+`http://localhost:<port>` and `http://127.0.0.1:<port>`, and those named in `EXTRA_ADDRESSES`: full addresses with commas between them, `http` or `https`, with a port if there is one, without a path or a `*`:
+
+```
+EXTRA_ADDRESSES="https://tables.example.com,http://192.168.1.20:8500" npm start
+```
+
+- Any other `Host` gets 403 `other_host`. The `Origin` of a change must be the address the page was opened at, with its scheme and port, otherwise 403 `other_site`: our own addresses can't send changes to each other either.
+- The app still listens on 127.0.0.1 only. A tunnel or proxy on this Mac has to bring the address to it, and must pass `Host` on unchanged. `X-Forwarded-` headers are ignored.
+- Opened at an `https` address, the session cookie is `Secure`. The app can't see whether a visitor really came by https: the address named decides. So `https://x` and `http://x` can't both be named.
+- In pages and scripts write addresses without the host (`/b/<link>`), then they work at each of them. At an `http` address other than localhost, browsers give scripts no clipboard.
+
 ## Rules for every call
 
 - Send and receive JSON. `POST` needs `Content-Type: application/json`, and `{}` when there's nothing to say. `post()` does both.
@@ -35,7 +48,7 @@ Files are served straight from the folder (css, js, svg, png, jpg, webp): change
 |---|---|---|
 | 400 | `invalid`, `bad_json` | something is missing or wrong; `invalid` has `fields`: `{ "phone": "Please fill in a phone number." }` |
 | 401 | `sign_in`, `wrong_password` | the host isn't signed in: go to `/host/sign-in` |
-| 403 | `other_site`, `other_host` | not from our own page |
+| 403 | `other_site`, `other_host` | not from our own page; not at one of our addresses |
 | 404 | `not_found` | no such booking or address |
 | 409 | see each call | a rule says no, or somebody was faster |
 | 413, 415 | `too_big`, `json_only` | more than 10,000 bytes, or not JSON |
