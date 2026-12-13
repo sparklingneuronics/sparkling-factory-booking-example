@@ -19,7 +19,7 @@ export function openDatabase(file = dataFile()): DatabaseSync {
   if (!existsSync(file)) throw new Error('There is no data file yet. Make one with:  npm run db:new');
   const db = prepare(new DatabaseSync(file));
   const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  if (version !== 2) { db.close(); throw new Error('The data file is from another version of the app. Make a new one with:  npm run db:drop  and  npm run db:new'); }
+  if (version !== 3) { db.close(); throw new Error('The data file is from another version of the app. Make a new one with:  npm run db:drop  and  npm run db:new'); }
   return db;
 }
 export function createDatabase(file: string, room = madeUpRoom): DatabaseSync {

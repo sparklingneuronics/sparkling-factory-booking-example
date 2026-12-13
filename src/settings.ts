@@ -33,6 +33,7 @@ export const settings = {
   signIn: {
     hoursSignedIn: 14,                                    // one evening
     wrongAttempts: 5, perMinutes: 5,                      // after five wrong passwords in five minutes: wait
+    daysMarked: 90,                                       // a browser where the host has signed in is known for so long, and has its own five (GUARD-1)
     shortestPassword: 12,
   },
 };

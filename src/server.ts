@@ -6,9 +6,9 @@ import { eveningView, guestView, timesView } from './views.ts';
 import { SignIn } from './sign-in.ts';
 import { Refusal } from './refusal.ts';
 
-type Answer = { status?: number; body?: unknown; cookie?: string };
+type Answer = { status?: number; body?: unknown; cookies?: string[] };
 type Input = Record<string, unknown>;
-type Ask = { params: string[]; query: URLSearchParams; input: Input; token: string | undefined; address: string };
+type Ask = { params: string[]; query: URLSearchParams; input: Input; token: string | undefined; mark: string | undefined; address: string };
 type Options = Context & { port: number; addresses?: Map<string, string>; signIn?: SignIn; log?: (line: string) => void };
 
 const web = new URL('../web/', import.meta.url);
@@ -42,8 +42,8 @@ export function addressesFrom(extra: string | undefined, port: number): Map<stri
 }
 
 export function createApp({ db, clock, port, addresses = addressesFrom(undefined, port), signIn = new SignIn(db), log = line => console.error(line) }: Options): Server {
-  const context: Context = { db, clock }, cookieName = `host_${port}`;          // a browser shares cookies between ports, so each copy of the app has its own
-  const cookie = (value: string, seconds: number, address: string) => `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${address.startsWith('https:') ? '; Secure' : ''}`;
+  const context: Context = { db, clock }, SESSION = `host_${port}`, MARK = `known_${port}`;          // a browser shares cookies between ports, so each copy of the app has its own
+  const cookie = (name: string, value: string, seconds: number, address: string, path = '/') => `${name}=${value}; Path=${path}; HttpOnly; SameSite=Strict; Max-Age=${seconds}${address.startsWith('https:') ? '; Secure' : ''}`;
 
   const errorBody = (error: Refusal) => ({ error: { code: error.code, message: error.message, ...error.more } });
   // Whatever the host does, the answer brings the evening as it is now, also after a "no": then somebody else was probably faster.
@@ -63,8 +63,11 @@ export function createApp({ db, clock, port, addresses = addressesFrom(undefined
     'POST /api/bookings/:link/late': ({ params: [link], input }) => ({ body: guestView(context, sayLate(context, link!, input.minutes)) }),
     'POST /api/bookings/:link/cancel': ({ params: [link] }) => ({ body: guestView(context, cancel(context, link!)) }),
 
-    'POST /api/host/sign-in': async ({ input, address }) => { const { token, seconds } = await signIn.signIn(input.password); return { body: { signedIn: true }, cookie: cookie(token, seconds, address) }; },
-    'POST /api/host/sign-out': ({ token, address }) => { signIn.signOut(token); return { body: { signedIn: false }, cookie: cookie('', 0, address) }; },
+    'POST /api/host/sign-in': async ({ input, mark: before, address }) => {
+      const { token, seconds, mark, markSeconds } = await signIn.signIn(input.password, before);
+      return { body: { signedIn: true }, cookies: [cookie(SESSION, token, seconds, address), cookie(MARK, mark, markSeconds, address, '/api/host/sign-in')] };
+    },
+    'POST /api/host/sign-out': ({ token, address }) => { signIn.signOut(token); return { body: { signedIn: false }, cookies: [cookie(SESSION, '', 0, address)] }; },          // the mark stays
     'GET /api/host/evening': () => ({ body: eveningView(context) }),
     'POST /api/host/door': ({ input }) => hostAnswer(() => addAtDoor(context, input), 201),
     'POST /api/host/bookings/:id/:action': ({ params: [id, action], input }) => {
@@ -73,7 +76,7 @@ export function createApp({ db, clock, port, addresses = addressesFrom(undefined
     },
   }).map(([key, run]) => ({ method: key.split(' ')[0], path: new RegExp(`^${key.split(' ')[1]!.replace(/:\w+/g, '([^/]+)')}$`), run }));
 
-  const tokenOf = (req: IncomingMessage) => new RegExp(`(?:^|;\\s*)${cookieName}=([\\w-]{43})(?:;|$)`).exec(req.headers.cookie ?? '')?.[1];
+  const cookieOf = (req: IncomingMessage, name: string) => new RegExp(`(?:^|;\\s*)${name}=([\\w-]{43})(?:;|$)`).exec(req.headers.cookie ?? '')?.[1];
 
   async function readInput(req: IncomingMessage): Promise<Input> {
     if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'json_only', 'Please send JSON.');
@@ -97,7 +100,7 @@ export function createApp({ db, clock, port, addresses = addressesFrom(undefined
   }
 
   async function api(req: IncomingMessage, url: URL, address: string): Promise<Answer> {
-    const method = req.method === 'HEAD' ? 'GET' : req.method, path = url.pathname, token = tokenOf(req);
+    const method = req.method === 'HEAD' ? 'GET' : req.method, path = url.pathname, token = cookieOf(req, SESSION);
     if (method !== 'GET') checkOrigin(req, address);
     // Everything under /api/host/ needs the session, also addresses that don't exist (yet). Only signing in and out doesn't.
     const forHost = path.startsWith('/api/host/') && !['/api/host/sign-in', '/api/host/sign-out'].includes(path);
@@ -107,12 +110,12 @@ export function createApp({ db, clock, port, addresses = addressesFrom(undefined
     if (!route) throw notFound();
     const input = method === 'GET' ? {} : await readInput(req);
     checkSession();                                        // the body may have taken a while, and the host may have signed out meanwhile
-    return route.run({ params: route.path.exec(path)!.slice(1), query: url.searchParams, input, token, address });
+    return route.run({ params: route.path.exec(path)!.slice(1), query: url.searchParams, input, token, mark: cookieOf(req, MARK), address });
   }
 
   async function page(req: IncomingMessage, res: ServerResponse, path: string) {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw notFound();
-    const token = tokenOf(req);
+    const token = cookieOf(req, SESSION);
     const go = (to: string) => { res.writeHead(303, { ...SAFE, Location: to, 'Cache-Control': 'no-store' }).end(); };
     if (path === '/host' && !signIn.isSignedIn(token)) return go('/host/sign-in');
     if (path === '/host/sign-in' && signIn.isSignedIn(token)) return go('/host');
@@ -126,10 +129,10 @@ export function createApp({ db, clock, port, addresses = addressesFrom(undefined
   }
 
   return createServer(async (req, res) => {
-    const json = ({ status = 200, body, cookie }: Answer) => {
+    const json = ({ status = 200, body, cookies }: Answer) => {
       if (res.headersSent) return void res.end();
       const text = JSON.stringify(body);
-      res.writeHead(status, { ...SAFE, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(cookie ? { 'Set-Cookie': cookie } : {}), ...(status === 413 ? { Connection: 'close' } : {}) }).end(text);
+      res.writeHead(status, { ...SAFE, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(cookies ? { 'Set-Cookie': cookies } : {}), ...(status === 413 ? { Connection: 'close' } : {}) }).end(text);
     };
     try {
       const address = addresses.get((req.headers.host ?? '').toLowerCase());        // X-Forwarded headers aren't looked at: anybody can write them

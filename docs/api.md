@@ -176,6 +176,7 @@ Everything for the booking page. Ask every few seconds: there are no texts and n
 Everything under `/api/host/` except signing in and out answers 401 `sign_in` without a session. The session is a cookie that scripts can't read; it lasts 14 hours.
 
 - **POST /api/host/sign-in** `{ "password": "..." }` answers `{ "signedIn": true }`. 401 `wrong_password`. After five wrong ones in five minutes 429 `too_many_tries` with `seconds`, also for the right one.
+  - Signing in also leaves a mark in this browser: a second cookie that scripts can't read, for 90 days from the newest sign-in. A browser with a mark has its own five tries, so the wrong passwords of strangers can't block it; all browsers without one share five. The mark opens nothing, the password is always needed. It belongs to one browser at one address, stays after signing out, and is forgotten when the password is set anew.
 - **POST /api/host/sign-out** `{}` answers `{ "signedIn": false }`.
 
 ## GET /api/host/evening
