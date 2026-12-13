@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Mock: booking a table, and the host's evening</title>
+<!--
+  A CLICKABLE MOCK IN ONE FILE. Open it in a browser. No network, no libraries, nothing is stored. All people and data are invented.
+  What it shows, and what was decided: spec.md beside this file.
+    1. The app's look     2. The screens' styles, phone and computer     3. The data, the actions and the screens
+    4. The variants, the people and the paths     5. The floating window, in three places, unchanged from the mock template
+  Link to one moment: ?path=B1&step=3&v=2&t=dark&view=phone  (path, step, variant, theme, view on a wide screen; without v it opens in variant 2)
+  The address follows what you choose, so it can be copied.
+-->
+
+<style>
+/* 1. THE APP'S LOOK. A starting point: the owner may change it, so colours, type and corners all live here. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --title: "Iowan Old Style", ui-serif, "Palatino Linotype", Palatino, Georgia, serif;
+  --r: 12px; --r-small: 8px;
+  --page: #eeeeea; --card: #fff; --raised: #f6f6f3; --ink: #1c2320; --soft: #5a635e; --line: #d5d8d2;
+  --accent: #1f5145; --on-accent: #fff; --accent-bg: #e1ece7; --sit: #1f5145; --on-sit: #fff;
+  --late: #7a4b00; --late-bg: #ffe3a8; --late-line: #d99a1c;
+  --stop: #b02a1c; --on-stop: #fff; --stop-bg: #fde7e3;
+  --ask: #1f55a0; --ask-bg: #e3edfb;
+}
+[data-theme="dark"] {
+  --page: #131614; --card: #1d221f; --raised: #262c28; --ink: #f1ede3; --soft: #b0b5ac; --line: #3a423d;
+  --accent: #8fcdb8; --on-accent: #0b2a22; --accent-bg: #21392f; --sit: #2c5b4c; --on-sit: #f0faf5;
+  --late: #ffd27a; --late-bg: #4a3612; --late-line: #c98f25;
+  --stop: #ff9d8d; --on-stop: #3b0c05; --stop-bg: #46211b;
+  --ask: #a5c8ff; --ask-bg: #1d3153;
+}
+
+/* 2. THE SCREENS' STYLES: first the phone, one screen at a time */
+#app { background: var(--page); color: var(--ink); font: 16px/1.45 var(--font); -webkit-text-size-adjust: 100%; }
+:where(#app) :is(h1, h2, h3, p, dl, dd, ul) { margin: 0; padding: 0; }
+#app h1 { font: 600 28px/1.15 var(--title); text-wrap: balance; }
+#app h2 { font: 600 20px/1.25 var(--title); }
+#app h3 { font-size: 15px; font-weight: 600; }
+#app button { font: 600 16px/1.25 var(--font); min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-small); background: var(--card); color: var(--ink); cursor: pointer; }
+#app button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#app button.stop { border-color: var(--stop); color: var(--stop); }
+#app button.plain { border-color: transparent; background: none; color: var(--accent); padding: 8px 0; }
+#app button:disabled { cursor: default; color: var(--soft); background: var(--raised); }
+.box { min-width: 0; display: grid; gap: 16px; align-content: start; padding: 18px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); }
+.box, .page, .needs, .need, .rows, .stack, .door, .door article { grid-template-columns: minmax(0, 1fr); }
+.soft { color: var(--soft); font-size: 14px; }
+.ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; }
+.chip { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); font-size: 13px; font-weight: 600; line-height: 1.35; }
+#app .is-booked, #app .is-due { background: var(--card); color: var(--ink); }
+#app .is-due { border-color: var(--accent) !important; color: var(--accent); }
+#app .is-seated { background: var(--sit); border-color: var(--sit) !important; color: var(--on-sit); }
+#app .is-late, #app .is-kept { background: var(--late-bg); border-color: var(--late-line) !important; color: var(--late); }
+#app .is-decide { background: var(--stop); border-color: var(--stop) !important; color: var(--on-stop); }
+#app .is-asked { background: var(--ask-bg); border: 1px dashed var(--ask) !important; color: var(--ask); }
+#app .is-left, #app .is-given, #app .is-cancelled, #app .is-declined { background: var(--raised); color: var(--soft); }
+#app .is-given { border-style: dashed !important; }
+.stack { display: grid; gap: 8px; }
+.stack button { width: 100%; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 16px; font-size: 15px; }
+.facts dt { color: var(--soft); }
+.facts dd { overflow-wrap: anywhere; }
+.tell { padding: 12px 14px; border-radius: var(--r-small); background: var(--raised); font-size: 15px; }
+.tell.field > h3 { justify-content: start; gap: 6px; }
+.tell.late { background: var(--late-bg); color: var(--late); }
+.tell.stop { background: var(--stop-bg); color: var(--ink); border: 1px solid var(--stop); }
+.tell.ask { background: var(--ask-bg); color: var(--ask); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* the guest */
+.front { position: relative; height: 116px; overflow: hidden; color: #f7efe0; background: #17211f; }
+.front svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.front div { position: absolute; inset: auto 0 0; padding: 36px 16px 12px; background: linear-gradient(#0000, #0d1412d9 65%); font-size: 14px; }
+.front b { display: block; font: 600 25px/1.2 var(--title); }
+.front .more { display: none; }
+.guest .page { display: grid; gap: 12px; padding: 12px; }
+.guest section:not(.current) { display: none; }
+.field { display: grid; gap: 8px; min-width: 0; }
+.field > h3 { display: flex; justify-content: space-between; gap: 12px; }
+.field > h3 span { font-weight: 400; color: var(--soft); font-size: 14px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+#app .seg button { padding: 6px 0; min-height: 48px; border-radius: 0; margin-left: -1px; }
+#app .seg button:first-child { border-radius: var(--r-small) 0 0 var(--r-small); margin-left: 0; }
+#app .seg button:last-child { border-radius: 0 var(--r-small) var(--r-small) 0; }
+.seg small { display: block; font-size: 12px; font-weight: 400; }
+#app .guest [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#app .times button { padding: 6px 4px; }
+#app .times button:disabled { text-decoration: line-through; font-weight: 400; }
+.where { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#app .where button { display: grid; gap: 2px; align-content: start; text-align: left; padding: 10px 12px; }
+.where small { font-weight: 400; font-size: 13px; }
+.guest label { display: grid; gap: 4px; font-size: 14px; color: var(--soft); }
+.guest label :is(input, textarea) { width: 100%; min-height: 46px; padding: 11px 12px; font: 16px/1.35 var(--font); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-small); resize: none; }
+.when { font: 600 40px/1 var(--title); font-variant-numeric: lining-nums; }
+.link { display: flex; align-items: center; gap: 12px; justify-content: space-between; font-size: 14px; }
+.link span { min-width: 0; overflow-wrap: anywhere; }
+.link button { flex: none; }
+
+/* the host */
+.host > header { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+.host .brand { font: 600 19px/1.2 var(--title); }
+.host .brand small { display: block; font: 14px var(--font); margin-top: 3px; }
+.clock { font: 600 30px/1 var(--title); font-variant-numeric: lining-nums tabular-nums; text-align: right; }
+.sums { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 14px; color: var(--soft); }
+.sums b { color: var(--ink); }
+.news { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; margin-top: 8px !important; padding: 8px 12px !important; border-radius: var(--r-small); background: var(--accent-bg); color: var(--ink); font-size: 15px; }
+.news .ic { color: var(--accent); }
+.news span { min-width: 0; overflow-wrap: anywhere; }
+.news button { flex: none; margin-left: auto; }
+.news + .news { margin-top: 0 !important; }
+.host .page { display: grid; gap: 12px; padding: 12px; }
+.host section:not(.current) { display: none; }
+.side { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.headline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#app .headline button { min-height: 40px; font-size: 14px; }
+.name { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.list .door { display: grid; gap: 10px; }
+.door article { display: grid; gap: 8px; }
+.door article + article, .door .late-ones { border-top: 1px solid var(--line); padding-top: 14px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.legend .chip { font-size: 12px; padding: 2px 8px; }
+
+/* variant 1: the time plan */
+.frame { overflow-x: auto; margin: 0 -16px -4px; padding: 0 0 6px; overscroll-behavior-x: contain; }
+.grid { --row: 50px; display: grid; grid-template-columns: 74px 1fr; min-width: 700px; padding-right: 16px; }
+.names { position: sticky; left: 0; z-index: 3; padding-top: 28px; background: var(--card); border-right: 1px solid var(--line); }
+.names div { height: var(--row); display: grid; align-content: center; padding-left: 16px; font-size: 12px; line-height: 1.3; color: var(--soft); border-top: 1px solid var(--line); }
+.names b { font-size: 16px; color: var(--ink); display: flex; align-items: center; gap: 5px; }
+.names .ic { width: 14px; height: 14px; }
+.lanes { position: relative; margin-top: 28px; height: calc(10 * var(--row)); background: repeating-linear-gradient(var(--line) 0 1px, #0000 1px var(--row)); }
+.lanes > i { position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 1%); border-left: 1px solid var(--line); }
+.lanes > i > span { position: absolute; top: -24px; left: 0; transform: translateX(-50%); font: 500 13px var(--font); color: var(--soft); }
+.lanes > i.now { border-left: 2px solid color-mix(in srgb, var(--ink) 60%, #0000); z-index: 2; pointer-events: none; }
+.lanes > i.now > span { background: var(--ink); color: var(--card); padding: 1px 7px; border-radius: 99px; font-weight: 600; }
+#app .bar { position: absolute; left: calc(var(--at) * 1% + 2px); width: calc(var(--long) * 1% - 4px); top: calc(var(--i) * var(--row) + 4px); height: calc(var(--n) * var(--row) - 7px);
+  min-height: 0; display: grid; align-content: center; padding: 2px 9px 2px calc(9px + var(--skip) * 1%); text-align: left; overflow: hidden; border-radius: var(--r-small); font-size: 14px; line-height: 1.3; }
+.bar > * { display: flex; gap: 5px; align-items: center; min-width: 0; white-space: nowrap; }
+.bar span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bar small { font-size: 12px; font-weight: 500; }
+.bar.two > span > span { white-space: normal; }
+#app .bar.is-left { font-weight: 500; }
+#app .bar.open { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); z-index: 1; }
+.bar.is-decide, .need.is-decide-line { animation: call 2.4s ease-in-out infinite; }
+@keyframes call { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--stop) 35%, #0000); } }
+@media (prefers-reduced-motion: reduce) { .bar, .need { animation: none !important; } }
+
+/* variant 2: the list, with the room beside it */
+.needs { display: grid; gap: 10px; }
+.need { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: var(--r-small); background: var(--raised); }
+.need.is-decide-line { border-left-color: var(--stop); }
+.need.is-asked-line { border-left-color: var(--ask); }
+.need.is-given-line { border-left-color: var(--soft); }
+.need .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: start; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.acts button { flex: 1 1 auto; }
+.acts .apart { flex: 1 0 100%; display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }   /* Give away: out of reach of a hurried finger */
+#app .apart button { flex: none; background: none; font-weight: 500; }
+.rows { display: grid; }
+.line { border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
+.line.late, .line.kept { background: var(--late-bg); margin: 0 -16px; padding: 0 16px; }
+#app .who { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 2px 8px; width: 100%; padding: 9px 0; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.who > b { grid-row: span 2; font-size: 16px; }
+.who .name { font-size: 16px; }
+.who > span:last-child { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 14px; color: var(--soft); }
+.late .who > span:last-child, .kept .who > span:last-child { color: var(--ink); }
+.line.opened, .need.opened { scroll-margin: 16px 0 calc(var(--h) + 24px); }
+.line .more { grid-column: 1 / -1; display: grid; gap: 14px; padding: 4px 0 16px; }
+.room { position: relative; aspect-ratio: 10 / 9; border: 2px solid var(--soft); border-radius: 6px; background: var(--raised); margin-top: 4px; }
+.room > .glass { position: absolute; top: -2px; left: 3%; right: 3%; height: 8px; background: var(--ask-bg); border: 2px solid var(--ask); }
+.room > .glass + span, .room > .way { position: absolute; font-size: 12px; color: var(--soft); top: 10px; left: 3%; }
+.room > .way { top: auto; left: auto; right: 2%; bottom: 8px; display: flex; gap: 4px; align-items: center; }
+#app .seat { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w2) * 1%); height: 19%; min-height: 0; padding: 3px 1px; display: grid; align-content: center; justify-items: center; text-align: center;
+  border: 1px solid var(--soft); border-radius: var(--r-small); font-size: 13px; line-height: 1.25; }
+.seat > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat b { font-size: 15px; display: inline-flex; gap: 4px; align-items: center; }
+.seat small { font-size: 11.500px; font-weight: 500; }
+#app .seat.free { border-style: dashed; background: none; color: var(--soft); }
+#app .seat.open { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); z-index: 1; }
+#app .seat.can { border: 2px solid var(--accent); color: var(--accent); background: var(--accent-bg); }
+@container (max-width: 799px) { .room > .glass + span { top: 7px; font-size: 11px; line-height: 1; } .seat small { display: none; } .seat span { font-size: 12px; } .legend { justify-content: start; } }
+
+@container (max-width: 479px) { .line.given { grid-template-columns: minmax(0, 1fr); } .line.given > button:not(.who) { margin-bottom: 12px; } }
+
+@container (min-width: 800px) {                         /* the same on a computer, side by side */
+  .guest { display: grid; grid-template-columns: minmax(230px, 350px) minmax(0, 1fr); min-height: 100dvh; margin-bottom: -40px; }
+  .front { height: auto; }
+  .front div { inset: 0 0 auto; padding: 32px 26px 60px; background: linear-gradient(#0d1412e6 30%, #0000); font-size: 15px; }
+  .front b { font-size: 32px; margin-bottom: 6px; }
+  .front .more { display: block; margin-top: 10px !important; }
+  .guest .page { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); align-content: start; gap: 18px; padding: 32px; max-width: 1060px; }
+  .guest .box { padding: 24px; }
+  .guest section:not(.current) { display: grid; }
+  .host > header { grid-template-columns: auto minmax(0, 1fr) auto; padding: 12px 24px; gap: 2px 28px; }
+  .host .brand { grid-row: 1 / 3; }
+  .clock { grid-column: 3; grid-row: 1 / 3; font-size: 40px; }
+  .sums { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+  .news { grid-column: 1 / -1; grid-row: 3; }
+  .host .page { gap: 18px; padding: 18px 24px; align-items: start; }
+  .host section:not(.current) { display: grid; }
+  .v1 .page { grid-template-columns: minmax(270px, 340px) minmax(0, 1fr); }
+  .v2 .page { grid-template-columns: minmax(340px, 42%) minmax(0, 1fr); }
+  .v2 .list { grid-column: 2; grid-row: 1; }
+  .v2 .map { grid-column: 1; grid-row: 1; position: sticky; top: 18px; }   /* the room stays beside a long list */
+  .grid { --row: 52px; }
+}
+@container (min-width: 1300px) { .v2 .page { grid-template-columns: 520px minmax(0, 1fr); } }
+
+/* 5a. THE FLOATING WINDOW: leave it as it is. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #c6cad3; }
+#app { position: fixed; inset: 0; overflow-y: auto; container-type: inline-size;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(var(--h) + 40px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+#mock { --x: 9999px; --y: 9999px; position: fixed; z-index: 9; width: min(380px, 100vw - 16px); padding: 10px 12px 12px;
+  left: clamp(8px + env(safe-area-inset-left), var(--x), 100vw - var(--w) - 8px - env(safe-area-inset-right));
+  top: clamp(8px + env(safe-area-inset-top), var(--y), 100dvh - var(--h) - 12px - env(safe-area-inset-bottom));
+  background: #1d1f2b; color: #f3f3f7; border: 2px solid #7a5cff; border-radius: 18px; box-shadow: 0 12px 36px #0007;
+  font: 15px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#mock button { font: inherit; color: inherit; background: #32354a; border: 0; border-radius: 10px; min-height: 44px; padding: 6px 12px; cursor: pointer; }
+#mock button:disabled { opacity: .35; cursor: default; }
+#mock #path { font-weight: 600; }
+#head { display: flex; align-items: center; gap: 8px; color: #b9a9ff; font-size: 13px; }
+#head span { flex: 1; }
+#head::before { content: ""; width: 12px; height: 18px; background: radial-gradient(circle, #8f93ad 1.5px, #0000 2px) 0 0 / 6px 6px; }
+#mock #fold { background: none; min-width: 44px; margin: -6px -8px -4px 0; font-size: 20px; }
+#mock #path, #list button { display: block; width: 100%; text-align: left; }
+#person { color: #b4b7cc; font-size: 13px; }
+#path::after { content: " ▾"; color: #b9a9ff; }
+#list { display: none; max-height: 45vh; overflow-y: auto; touch-action: pan-y; }
+#list button { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-top: 6px; }
+#list small { flex: none; opacity: .7; line-height: 1.6; }
+#list p { margin: 12px 2px 0; color: #b9a9ff; font-size: 13px; font-weight: 600; }
+#short { display: none; }
+#mock button[aria-pressed="true"] { background: #f3f3f7; color: #1d1f2b; }
+#mock.list #list { display: block; }
+#mock.list :is(#say, #go, #quiet) { display: none; }
+#say { margin: 10px 2px; }
+#words { margin: 2px 0 0; min-height: 2.7em; }
+#go { display: flex; gap: 8px; }
+#go button { flex: 1; white-space: nowrap; font-weight: 600; }
+#mock #next { background: #7a5cff; color: #fff; }
+#quiet { margin-top: 10px; font-size: 13px; color: #b4b7cc; }
+#quiet summary { cursor: pointer; padding: 4px 2px; }
+#quiet:not([open]) summary::after { content: " · change"; color: #b9a9ff; }
+#quiet div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#quiet div:empty { display: none; }
+#mock #quiet button { min-height: 36px; padding: 4px 10px; }
+#mock.folded { display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 16px); padding: 4px 4px 4px 12px; border-radius: 28px; }
+.folded :is(#head span, #path, #person, #words, #prev), .folded #quiet, #view { display: none !important; }
+.folded #head { display: contents; }
+.folded #say { margin: 0; min-width: 0; max-width: 150px; white-space: nowrap; font-size: 13px; }
+.folded :is(#short, #count) { display: block; overflow: hidden; text-overflow: ellipsis; }
+.folded #go { flex: none; }
+#mock.folded #fold { order: 1; margin: 0 4px 0 -8px; }
+#mock.folded button { border-radius: 22px; }
+.tap-here { outline: 3px dashed #7a5cff !important; outline-offset: 3px; scroll-margin: 70px 0 calc(var(--h) + 30px + env(safe-area-inset-bottom)); }
+:focus-visible { outline: 3px solid #7a5cff; outline-offset: 2px; }
+@media (min-width: 900px) and (min-height: 600px) {     /* wide screens: the app's desktop layout, or a phone in a frame */
+  #app { padding-bottom: 40px; }
+  #mock { width: 340px; }
+  #view { display: flex !important; }
+  [data-view="phone"] #app { width: 410px; height: min(864px, 96vh); margin: auto; border-radius: 46px; border: 10px solid #111; }
+}
+</style>
+
+<main id="app"><p style="padding: 20px">This preview can't play the mock. Open it in a browser: the mock skill says how.</p></main>
+<aside id="mock" aria-label="Mock controls, not part of the app">
+  <div id="head"><span id="which"></span><button id="fold" data-bar="fold"></button></div>
+  <button id="path" data-bar="list"></button>
+  <div id="list"></div>
+  <div id="say" aria-live="polite"><span id="short"></span><b id="count"></b><span id="person"></span><p id="words"></p></div>
+  <div id="go"><button id="prev" data-bar="prev">‹ Previous</button><button id="next" data-bar="next"></button></div>
+  <details id="quiet"><summary></summary><div id="variants"></div><div id="people"></div>
+    <div id="view"></div><div><button data-bar="theme">Light or dark</button></div></details>
+</aside>
+
+<script>
+// 3. THE DATA, THE ACTIONS AND THE SCREENS
+// Everything is invented. Times are minutes since midnight; every time, table and number on a screen is worked out from `app`.
+const at = hhmm => Math.floor(hhmm / 100) * 60 + hhmm % 100;                      // at(1930) is half past seven
+const hm = minutes => [Math.floor(minutes / 60), minutes % 60].map(part => String(part).padStart(2, '0')).join(':');
+const STAY = 120, HOLD = 15, AMBER = 10, MORE = 10, ASK = 8, EVENING = [at(1730), at(2330)];   // the rules: BK-1, LATE-1 and the two assumed hours
+const SLOTS = Array.from({ length: 9 }, (_, i) => EVENING[0] + i * 30);
+const DAYS = [['Today', 18, 'Friday 18 December'], ['Sat', 19, 'Saturday 19 December'], ['Sun', 20, 'Sunday 20 December'], ['Mon', 21, ''], ['Tue', 22, 'Tuesday 22 December'], ['Wed', 23, 'Wednesday 23 December'], ['Thu', 24, 'Thursday 24 December']];
+
+// The room (BK-4). A spot is one table, or two that can be pushed together: '5+6'.
+const SEATS = { 1: 2, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 4, 8: 4, 9: 6, 10: 6 }, WINDOW = ['1', '2', '3', '4'], JOINS = ['1+2', '5+6', '7+8'];
+const tablesOf = spot => spot.split('+'), seatsOf = spot => tablesOf(spot).reduce((sum, table) => sum + SEATS[table], 0);
+const byWindow = spot => tablesOf(spot).every(table => WINDOW.includes(table));
+const SPOTS = [...Object.keys(SEATS), ...JOINS];
+
+// The people. `wish` is what they book; on a path where somebody books on the screen, nothing is prepared.
+const CAST = {
+  maya: { name: 'Maya Lindgren', phone: '07700 900142', note: "One of us can't eat nuts", wish: { people: 2, time: at(2000), where: 'window' }, comes: 2 },
+  ivan: { name: 'Ivan Petrov', phone: '07700 900387', note: 'One high chair, please', wish: { people: 7, time: at(2000), where: 'any' }, comes: 6 },
+  elena: { name: 'Elena Vasquez-Moreau', phone: '07700 900655', note: "My father's 70th birthday, we bring a cake", wish: { people: 8, time: at(1930), where: 'any' }, comes: 3 },
+  daniel: { name: 'Daniel Okonkwo', phone: '07700 900218', note: '', wish: { people: 4, time: at(2000), where: 'any' }, comes: 4 },
+  priya: { name: 'Priya Raman' },
+};
+// The others who have booked for tonight: [id, name, people, time, where, table, minutes after that they come, note]
+const OTHERS = [
+  ['oliver', 'Oliver Brandt', 2, 1730, 'window', '2', 3], ['fatima', 'Fatima Rahmani', 4, 1730, 'window', '4', 0], ['claire', 'Claire Dubois', 4, 1730, 'any', '5', 5],
+  ['aisha', 'Aisha Karim', 4, 1730, 'any', '7', 2, 'No pork for all four'], ['henrik', 'Henrik Sørensen', 3, 1730, 'any', '8', 1], ['hugo', 'Hugo Lindqvist', 2, 1800, 'any', '3', 4],
+  ['tobias', 'Tobias Meyer', 3, 1800, 'any', '6', 6], ['beatriz', 'Beatriz Almeida', 5, 1800, 'any', '9', 2], ['grace', 'Grace Whitmore', 2, 1830, 'window', '1', 0],
+  ['william', 'William Ashdown', 6, 1830, 'any', '10', 7, 'A wheelchair, please leave some room'], ['anneliese', 'Anneliese Konstantinopoulou-Featherstonehaugh', 2, 1930, 'window', '2', 4, 'Coeliac: no gluten at all'],
+  ['jonas', 'Jonas Becker', 3, 1930, 'window', '4', 1], ['sofia', 'Sofia Marchetti', 2, 2130, 'window', '2', 2], ['lucas', 'Lucas Fontaine', 4, 2130, 'any', '7', 0], ['nadia', 'Nadia Petrova', 4, 2130, 'window', '4', 3],
+].map(([id, name, people, time, where, table, comes, note = '']) => ({ id, name, people, time: at(time), where, table, comes, note, phone: '07700 900' + (401 + name.length * 7) }));
+for (const one of OTHERS) CAST[one.id] = one;
+CAST.nora = { name: 'Nora Vance', phone: '07700 900733', note: '', comes: 0 };
+
+const GUESTS = ['maya', 'ivan', 'elena', 'daniel'];
+const start = () => ({
+  now: at(1210), screen: { ...Object.fromEntries(GUESTS.map(id => [id, 'book'])), host: 'tonight' },
+  draft: Object.fromEntries(GUESTS.map(id => [id, { people: 2, day: 0, time: null, where: '', filled: false }])),
+  bookings: [], door: [], open: null, move: null, adding: false, news: '', lacks: '', copied: false,
+});
+
+// Which table is free, and which one the app takes
+const holds = one => ['asked', 'booked', 'seated'].includes(one.status);          // a big group's question pencils its tables in
+const booking = id => app.bookings.find(one => one.id === id);
+const onDay = day => [...app.bookings.filter(one => one.day === day),              // the other days are there for looking around
+  ...(day ? OTHERS.filter((_, i) => (i + day) % 3).map(one => ({ id: one.id, spot: one.table, from: one.time, end: one.time + STAY, status: 'booked' })) : [])];
+const free = (spot, day, from, end, but) => !onDay(day).some(one => holds(one) && one.id !== but && one.from < end && one.end > from && tablesOf(one.spot).some(table => tablesOf(spot).includes(table)));
+const fits = (spot, people, where) => seatsOf(spot) >= people && (where !== 'window' || byWindow(spot)) && (tablesOf(spot).length === 1 || tablesOf(spot).every(table => SEATS[table] < people));
+// The smallest fit first. Where two are as small: one table before two, inside before the window if they said "anywhere", then the lower number.
+const choices = (people, where, day, from, end, but) => SPOTS.filter(spot => fits(spot, people, where) && free(spot, day, from, end, but))
+  .sort((a, b) => seatsOf(a) - seatsOf(b) || tablesOf(a).length - tablesOf(b).length || (where === 'any' ? byWindow(a) - byWindow(b) : 0) || parseInt(a) - parseInt(b));
+const pick = (people, where, day, time, but) => choices(people, where, day, time, time + STAY, but)[0];
+const offered = (people, where, day, time) => (day || time >= app.now) && !!pick(people, where, day, time, person);
+const freeUntil = (spot, from) => Math.min(...app.bookings.filter(one => !one.day && holds(one) && one.from >= from && tablesOf(one.spot).some(table => tablesOf(spot).includes(table))).map(one => one.from));
+const nextFree = people => app.bookings.filter(one => !one.day && holds(one) && one.end > app.now).map(one => one.end).sort((a, b) => a - b).map(time => [time, pick(people, 'any', 0, time)]).find(([, spot]) => spot);
+
+// "Give away" can be taken back until somebody else has the table. The booking keeps its table, times and "Keep" while it's given away.
+const canUndo = one => one?.status === 'given' && free(one.spot, one.day, one.from, one.end, one.id);
+
+// Where a booking stands now
+const late = one => app.now - one.start;
+function stand(one) {
+  if (one.status === 'seated') return one.end <= app.now ? 'left' : 'seated';
+  if (one.status !== 'booked') return one.status;
+  if (one.day || late(one) < 0) return 'booked';
+  if (app.now >= one.hold) return 'decide';
+  return one.kept ? 'kept' : late(one) < AMBER ? 'due' : 'late';
+}
+const WORDS = { booked: () => 'Booked', due: () => 'Due now', late: one => `${late(one)} min late`, kept: one => `Kept until ${hm(one.hold)}`, decide: one => `${late(one)} min late: decide`, seated: () => 'Seated',
+  asked: () => 'Waits for your answer', left: () => 'Left', given: () => 'Table given away', cancelled: () => 'Cancelled', declined: () => 'Declined' };
+
+function place(id, wish, comes = null) {                                          // a booking is made, and the app picks the table
+  const spot = wish.spot || pick(wish.people, wish.where, wish.day || 0, wish.time, id);
+  if (!spot) return;
+  app.bookings = app.bookings.filter(one => one.id !== id);
+  app.bookings.push({ id, people: wish.people, day: wish.day || 0, start: wish.time, from: wish.time, end: wish.time + STAY, where: wish.where, spot,
+    status: wish.people >= ASK ? 'asked' : 'booked', hold: wish.time + HOLD, kept: false, says: 0, moved: false, came: null, comes });
+}
+function seat(one, time) { Object.assign(one, { status: 'seated', came: time }); }
+function arrive() {                                                               // everybody who isn't the story of this path comes by themselves
+  for (const one of app.bookings) if (one.status === 'booked' && !one.day && one.comes !== null && one.start + one.comes <= app.now) seat(one, one.start + one.comes);
+  if (app.now >= at(2005) && !app.door.some(one => one.id === 'priya') && !booking('priya')) app.door.push({ id: 'priya', people: 4, since: at(2005) });
+}
+// Prepares a path: everybody has booked, in this order, except `without`. `waits` are those who don't come by themselves.
+function evening({ now, without = [], waits = [], cancelled = [], first = [] }) {
+  for (const one of OTHERS) place(one.id, { ...one, spot: one.table }, one.comes);
+  for (const id of first) place(id, CAST.maya.wish, CAST[id].comes);
+  for (const id of ['ivan', 'elena', 'maya', 'daniel']) if (!without.includes(id)) {
+    place(id, CAST[id].wish, waits.includes(id) ? null : CAST[id].comes);
+    booking(id).status = 'booked';                                                // the host said yes to Elena's eight long ago
+    app.screen[id] = 'booking'; app.draft[id] = { ...app.draft[id], ...CAST[id].wish, filled: true };
+  }
+  for (const id of cancelled) booking(id).status = 'cancelled';
+  app.now = at(now); arrive();
+}
+
+const draft = () => app.draft[person], mine = () => booking(person);
+const show = screen => { app.screen[person] = screen; app.lacks = ''; };
+const done = news => { app.news = news; app.open = app.move = null; app.adding = false; app.screen.host = 'tonight'; };
+function tidy(it) {                                                           // a change of people, day or time never leaves a choice that isn't there
+  if (it.time !== null && !offered(it.people, 'any', it.day, it.time)) it.time = null;
+  if (it.where === 'window' && (it.time === null || !offered(it.people, 'window', it.day, it.time))) it.where = '';
+  if (it.people > 4) it.where = 'any';                                            // no window table seats more than four
+  app.lacks = '';
+}
+const ACTIONS = {
+  // the guest
+  people: many => { draft().people = Number(many); tidy(draft()); },
+  day: day => { draft().day = Number(day); tidy(draft()); },
+  time: hhmm => { draft().time = at(Number(hhmm)); tidy(draft()); },
+  where: where => { draft().where = where; app.lacks = ''; },
+  instead: hhmm => { draft().time = at(Number(hhmm)); draft().where = 'window'; app.lacks = ''; },
+  fill: () => { draft().filled = true; app.lacks = ''; },
+  book: () => {
+    const it = draft();
+    app.lacks = it.time === null ? 'a time' : !it.where ? 'the window, or anywhere' : !it.filled ? 'your name and phone number' : '';
+    if (!app.lacks) { place(person, it); show('booking'); }
+  },
+  screen: screen => show(screen),
+  late: minutes => { mine().says = Number(minutes); show('booking'); },
+  cancel: () => { mine().status = 'cancelled'; show('booking'); },
+  again: () => { Object.assign(draft(), { time: null }); tidy(draft()); show('book'); },
+  copy: () => { app.copied = true; },
+  // the host
+  open: id => { const same = app.open === id; done(''); if (!same) { app.open = id; app.screen.host = 'booking'; } },
+  close: () => done(''),
+  arrived: id => { seat(booking(id), app.now); done(`${nameOf(id)}: seated at ${spotName(booking(id).spot)}.`); },
+  keep: id => { Object.assign(booking(id), { hold: app.now + MORE, kept: true }); done(`${nameOf(id)}: ${spotName(booking(id).spot)} is kept until ${hm(app.now + MORE)}.`); },
+  give: id => { booking(id).status = 'given'; done(''); },                  // the message comes from header(), for as long as there's an Undo
+  undo: id => {
+    if (!canUndo(booking(id))) return;
+    booking(id).status = 'booked'; app.door = app.door.filter(one => one.id !== id);
+    if (app.screen[id]) app.screen[id] = 'booking';
+    done(`${nameOf(id)}: has ${spotName(booking(id).spot)} again, as before.`);
+  },
+  yes: id => { booking(id).status = 'booked'; done(`${nameOf(id)}: you said yes. The answer is on the booking page.`); },
+  no: id => { booking(id).status = 'declined'; done(`${nameOf(id)}: you said no. ${capital(spotName(booking(id).spot))} can be booked again.`); },
+  move: () => { app.move = 'choose'; },
+  stay: () => { app.move = null; },
+  to: spot => { const one = booking(app.open); if (one.where === 'window' && !byWindow(spot)) app.move = spot; else shift(spot); },
+  anyway: () => shift(app.move),
+  here: id => { app.door.push({ id, people: booking(id).people, since: app.now }); done(''); },
+  seat: id => {                                                                   // from the door to the smallest free table
+    const who = app.door.find(one => one.id === id), spot = pick(who.people, 'any', 0, app.now);
+    if (!booking(id)) place(id, { people: who.people, time: app.now, where: 'any', spot });
+    Object.assign(booking(id), { spot, from: app.now, end: app.now + STAY });
+    seat(booking(id), app.now); app.door = app.door.filter(one => one.id !== id); done(`${nameOf(id)}: seated at ${spotName(spot)}.`);
+  },
+  add: () => { app.adding = !app.adding; },
+  door: many => { let n = 1; while (booking('door' + n) || atDoor('door' + n)) n++; app.door.push({ id: 'door' + n, people: Number(many), since: app.now }); app.adding = false; },
+  // what happens outside the app has no button: time passes, people come in
+  clock: hhmm => { app.now = at(Number(hhmm)); arrive(); done(''); },
+};
+function shift(spot) {
+  const one = booking(app.open), from = one.spot;
+  Object.assign(one, { spot, moved: true });
+  done(`${nameOf(one.id)}: moved from ${spotName(from)} to ${spotName(spot)}.`);
+}
+
+// Small things for the screens
+const safe = text => String(text).replace(/[&<>"]/g, sign => `&#${sign.charCodeAt()};`);
+const said = (id, what) => safe(typed[`${id}-${what}`] ?? CAST[id]?.[what] ?? '');
+const nameOf = id => said(id, 'name').trim() || CAST[id]?.name || 'People at the door', firstName = id => nameOf(id).split(' ')[0];
+const capital = text => text[0].toUpperCase() + text.slice(1);
+const spotName = spot => (tablesOf(spot).length > 1 ? `tables ${tablesOf(spot).join(' and ')}` : `table ${spot}`);
+const count = (many, one, more = one + 's') => `${many} ${many === 1 ? one : more}`;
+const PICTURES = {
+  booked: '<circle cx="8" cy="8" r="6"/><path d="M8 4.500V8l2.500 1.500"/>', due: '<path d="M2 8h9M7.500 4 11.500 8l-4 4M14 3v10"/>', seated: '<path d="m2.500 8.500 3.500 3.500 7.500-8"/>', late: '<path d="M8 2 14.500 13.500h-13zM8 6.500v3.500M8 11.600v.4"/>',
+  kept: '<path d="M4 2h8M4 14h8M5 2c0 4 6 4 6 12M11 2c0 4-6 4-6 12"/>', decide: '<circle cx="8" cy="8" r="6.500"/><path d="M8 4.500v4.200M8 11v.4"/>', asked: '<path d="M5.500 6a2.500 2.500 0 1 1 3.600 2.200c-.8.4-1.100.9-1.100 1.600M8 12.300v.4"/>',
+  left: '<path d="M6 3H3v10h3M6 8h8M11 5l3 3-3 3"/>', given: '<path d="M3 5h9l-2.500-2.500M13 11H4l2.500 2.500"/>', cancelled: '<path d="m4 4 8 8M12 4l-8 8"/>', declined: '<path d="m4 4 8 8M12 4l-8 8"/>',
+  window: '<path d="M3 2h10v12H3zM8 2v12M3 8h10"/>', says: '<path d="M2.500 3h11v7.500H8L5 13.500v-3H2.500z"/>', note: '<path d="M3.500 2h9v12h-9zM6 5.500h4M6 8.500h4"/>', people: '<circle cx="8" cy="5" r="2.700"/><path d="M2.800 14c.4-3.400 2.400-5 5.200-5s4.800 1.600 5.200 5"/>',
+  door: '<path d="M4 14V2h8v12M2 14h12M9.500 8v.5"/>', table: '<path d="M2 6h12M4 6v7M12 6v7"/>',
+};
+const icon = name => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PICTURES[name]}</svg>`;
+const chip = one => `<span class="chip is-${stand(one)}">${icon(stand(one))}${WORDS[stand(one)](one)}</span>`;
+const button = (action, label, kind = '', more = '') => `<button data-do="${action}" class="${kind}" ${more}>${label}</button>`;
+const choice = (action, label, on, can = true) => `<button data-do="${action}" aria-pressed="${on}" ${can ? '' : 'disabled'}>${label}</button>`;
+const facts = list => `<dl class="facts">${list.filter(([, text]) => text).map(([what, text]) => `<dt>${what}</dt><dd>${text}</dd>`).join('')}</dl>`;
+const box = (name, on, inside, tag = 'section') => `<${tag} class="box ${name} ${on ? 'current' : ''}">${inside}</${tag}>`;
+
+// THE GUEST: only ever reads the guest's own booking, and whether a time is free
+const ROOM = `<svg viewBox="0 0 400 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="glow"><stop offset="0" stop-color="#ffd58a" stop-opacity=".85"/><stop offset=".35" stop-color="#f0a850" stop-opacity=".3"/><stop offset="1" stop-color="#f0a850" stop-opacity="0"/></radialGradient>
+  <linearGradient id="dusk" x2="0" y2="1"><stop offset="0" stop-color="#1d2f4a"/><stop offset=".7" stop-color="#4b5573"/><stop offset="1" stop-color="#a8745c"/></linearGradient></defs>
+  <path fill="#22312d" d="M0 0h400v560H0z"/><path fill="#1a2522" d="M0 400h400v160H0z"/><path fill="url(#dusk)" d="M92 150h216v200H92z"/>
+  <path fill="#16202f" d="M92 350v-46h26v-18h30v26h22v-40h34v30h24v-14h30v24h20v-34h30v72z"/><path fill="#f6c877" d="M126 296h5v6h-5zM136 308h5v6h-5zM178 284h5v6h-5zM190 298h5v6h-5zM240 300h5v6h-5zM286 290h5v6h-5zM296 306h5v6h-5z"/>
+  <path fill="none" stroke="#6d4b33" stroke-width="9" d="M92 150h216v200H92zM200 150v200M92 236h216"/><path fill="#7d583c" d="M80 350h240v14H80z"/>
+  <path stroke="#0e1513" stroke-width="3" d="M200 0v196"/><circle cx="200" cy="232" r="130" fill="url(#glow)"/><path fill="#b8763a" d="M172 226c4-20 16-30 28-30s24 10 28 30z"/><ellipse cx="200" cy="227" rx="28" ry="5" fill="#ffe7b3"/>
+  <circle cx="200" cy="398" r="80" fill="url(#glow)"/><path fill="#efe6d6" d="M128 424h144l10 34H118z"/><path fill="#d9ccb6" d="M118 458h164v8H118z"/><path fill="#4a3325" d="M194 466h12v70h-12zM168 534h64v8h-64z"/>
+  <path fill="#fff6df" d="M195 402h10v24h-10z"/><path fill="#ffcf6b" d="M200 384c6 8 6 16 0 17-6-1-6-9 0-17z"/><path fill="#c9d6d2" d="M156 408h14l-2 12h-10zM162 420h2v12h-2zM230 408h14l-2 12h-10zM236 420h2v12h-2z" opacity=".85"/>
+  <path fill="none" stroke="#8a6243" stroke-width="8" stroke-linecap="round" d="M96 392v84h34M102 476v62M304 392v84h-34M298 476v62"/></svg>`;
+const front = () => `<aside class="front">${ROOM}<div><b>The Restaurant</b><p class="more">Dinner from ${hm(EVENING[0])}, every day but Monday</p></div></aside>`;
+const how = one => (one.where === 'window' ? (byWindow(one.spot) ? 'By the window, held for you' : 'Inside, not by the window') : tablesOf(one.spot).length > 1 ? 'Two tables, pushed together' : 'Anywhere: we picked one that fits');
+
+function bookScreen() {
+  const it = draft(), many = it.people, can = where => it.time !== null && offered(many, where, it.day, it.time), asks = many >= ASK, time = it.time !== null && hm(it.time);
+  const windowTimes = SLOTS.filter(slot => offered(many, 'window', it.day, slot));
+  const near = it.time !== null && !can('window') && windowTimes.sort((a, b) => Math.abs(a - it.time) - Math.abs(b - it.time) || a - b).slice(0, 2).sort((a, b) => a - b);
+  const small = it.time === null ? 'Choose a time first' : many > 4 ? 'Window tables seat up to 4' : can('window') ? `Free at ${time}` : `Full at ${time}`;
+  return box('pick', true, `<h1>Book a table</h1>
+    <div class="field"><h3>How many people?</h3><div class="seg">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => choice('people:' + n, n, n === many)).join('')}</div></div>
+    <div class="field"><h3>Which day?<span>December</span></h3><div class="seg">${DAYS.map(([day, date, open], i) => choice('day:' + i, `<small>${day}</small>${date}`, i === it.day, !!open)).join('')}</div></div>
+    <div class="field"><h3>What time?<span>${windowTimes.length ? icon('window') + ' window table free' : ''}</span></h3><div class="times num">${SLOTS.map(slot => choice('time:' + hm(slot).replace(':', ''), `${hm(slot)}${windowTimes.includes(slot) ? ' ' + icon('window') : ''}`, slot === it.time, offered(many, 'any', it.day, slot))).join('')}</div></div>
+    <div class="field"><h3>Where?</h3><div class="where">${choice('where:window', `By the window<small>${small}</small>`, it.where === 'window', can('window'))}${choice('where:any', `Anywhere<small>${many > 4 ? 'We find the room' : 'We pick the table'}</small>`, it.where === 'any', it.time !== null)}</div>
+      ${near && near.length ? `<div class="acts">${near.map(slot => button('instead:' + hm(slot).replace(':', ''), `${hm(slot)} by the window`)).join('')}</div>` : ''}</div>`)
+  + box('details', true, `<h2>Your details</h2>
+    <label ${it.filled ? '' : 'data-do="fill"'}>Name<input autocomplete="off" ${it.filled ? `data-type="${person}-name" value="${said(person, 'name')}"` : 'readonly'}></label>
+    <label ${it.filled ? '' : 'data-do="fill"'}>Phone number<input autocomplete="off" inputmode="tel" ${it.filled ? `data-type="${person}-phone" value="${said(person, 'phone')}"` : 'readonly'}></label>
+    <label ${it.filled ? '' : 'data-do="fill"'}>Anything we should know? (you can leave this empty)<textarea rows="1" ${it.filled ? `data-type="${person}-note"` : 'readonly'}>${it.filled ? said(person, 'note') : ''}</textarea></label>
+    <p class="tell"><b>We hold your table for ${HOLD} minutes${time ? `, until ${hm(it.time + HOLD)}` : ''}.</b> After that the restaurant may give it away. If you're late, say so on your booking page.</p>
+    ${asks ? `<p class="tell ask">For ${ASK} people the restaurant says yes or no first. The answer comes on your booking page, not by text or email.</p>` : ''}
+    ${app.lacks ? `<p class="tell stop" role="alert">Please choose or fill in: ${app.lacks}.</p>` : ''}
+    <p class="num"><b>${DAYS[it.day][2]}${time ? `, ${time}` : ''}</b><br>${count(many, 'person', 'people')}${it.where ? (it.where === 'window' ? ', by the window' : ', anywhere') : ''}</p>
+    ${button('book', asks ? 'Ask for a table' : 'Book table', 'main')}`);
+}
+
+function bookingScreen(one) {
+  const on = app.screen[person], is = stand(one), held = hm(one.hold), many = count(one.people, 'person', 'people'), hello = firstName(person);
+  const lost = one.where === 'window' && one.moved && !byWindow(one.spot);
+  const NEWS = {
+    asked: ['Waiting for an answer', `You've asked for a table for ${one.people}. It isn't booked yet: the restaurant says yes or no.`],
+    booked: [`${one.people >= ASK ? 'The restaurant said yes' : "You're booked"}, ${hello}`, `We hold your table until ${held}.`],
+    due: [`We're expecting you, ${hello}`, `We hold your table until ${held}.`], late: [`We're expecting you, ${hello}`, `We hold your table until ${held}. After that the restaurant may give it away.`],
+    kept: ['Your table is kept a little longer', `The restaurant keeps it until ${held}.`], decide: [`It's after ${held}`, "We can't promise your table any more. The restaurant is deciding. If you're still coming, tell us at the door."],
+    seated: [`Enjoy your evening, ${hello}`, `You came at ${hm(one.came || 0)}.`], left: [`Thank you, ${hello}`, 'We hope to see you again.'],
+    given: ['Your table is no longer held', `We held it until ${held} and can't promise it any more. Come anyway if you like: if a table is free, it's yours.`],
+    declined: ["Sorry, we can't seat you then", `The restaurant said no to ${one.people} people at ${hm(one.start)}. Nothing is booked.`],
+    cancelled: ['Your booking is cancelled', 'Nothing is booked any more. Your table is free for others.'],
+  }[is];
+  const live = ['booked', 'due', 'late', 'kept'].includes(is), off = ['given', 'declined', 'cancelled', 'left'].includes(is);
+  const label = { asked: 'Waiting', kept: `Kept until ${held}`, late: 'Expected', due: 'Expected', decide: 'Not promised', seated: 'You are here', left: 'Over', given: 'Not held' }[is] || WORDS[is](one);
+  const tellLate = live && !one.day;
+  return box('booked', on === 'booking', `<span class="chip is-${is}">${icon(is)}${label}</span>
+      <h1>${NEWS[0]}</h1>
+      ${off ? '' : `<div><p class="when">${hm(one.start)}</p><p>${DAYS[one.day][2]}, ${many}</p></div>`}
+      <p>${NEWS[1]}</p>
+      ${lost && !off ? `<p class="tell late" role="alert"><b>Your table has changed.</b> It isn't by the window any more: the restaurant had to move you. We're sorry.</p>` : ''}
+      ${one.says && (live || is === 'decide') ? `<p class="tell"><b>We know: you're about ${one.says} minutes late.</b> ${is === 'kept' ? 'We look forward to seeing you.' : "That doesn't guarantee your table. The restaurant decides."}</p>` : ''}
+      ${is === 'asked' ? '<p class="tell ask"><b>Look at this page again.</b> The answer comes here. We send no texts and no emails.</p>' : ''}
+      <div class="stack">${tellLate ? button('screen:late', one.says ? 'Change how late I am' : "I'm running late") : ''}${live || is === 'asked' ? button('screen:cancel', is === 'asked' ? 'Take back my question' : 'Cancel booking', 'plain') : ''}${off ? button('again', 'Book another table', 'main') : ''}</div>`)
+    + (on === 'late' && tellLate ? box('later', true, `<h1>How late will you be?</h1><div class="stack">${[10, 20, 30].map(n => choice('late:' + n, `${n} minutes<small>, about ${hm(one.start + n)}</small>`, one.says === n)).join('')}</div>
+      <p class="tell"><b>This doesn't guarantee your table.</b> It tells the restaurant that you're coming. We hold the table until ${held}; after that the restaurant decides.</p>${button('screen:booking', 'Back', 'plain')}`) : '')
+    + (on === 'cancel' && (live || is === 'asked') ? box('later', true, `<h1>${is === 'asked' ? 'Take back your question?' : 'Cancel your booking?'}</h1><p>${DAYS[one.day][2]}, ${hm(one.start)}, ${many}. The table goes to somebody else.</p>
+      <div class="stack">${button('cancel', is === 'asked' ? 'Yes, take it back' : 'Yes, cancel it', 'stop')}${button('screen:booking', 'No, keep it')}</div>`) : '')
+    + box('keep', on === 'booking', `${off ? '' : `<h2>Your booking</h2>${facts([['Table', is === 'asked' ? 'Two tables, pushed together' : how(one)], ['Name', nameOf(person)], ['Phone', said(person, 'phone')], ['Note', said(person, 'note')]])}`}
+      <div class="tell"><p><b>Keep this page.</b> We send no texts and no emails: any news is here.</p><div class="link"><span>the-restaurant.example/b/${person}-7k2</span>${button('copy', app.copied ? 'Copied' : 'Copy link')}</div></div>`);
+}
+const guest = () => `<div class="guest">${front()}<div class="page">${app.screen[person] === 'book' || !mine() ? bookScreen() : bookingScreen(mine())}</div></div>`;
+
+// THE HOST
+const tonight = () => app.bookings.filter(one => !one.day && ['asked', 'booked', 'seated', 'given'].includes(one.status)).sort((a, b) => a.start - b.start || parseInt(a.spot) - parseInt(b.spot));
+const atDoor = id => app.door.some(one => one.id === id);
+const spotInfo = (spot, from) => { const until = freeUntil(spot, from); return `${seatsOf(spot)} seats, ${byWindow(spot) ? 'by the window' : 'inside'}, ${until === Infinity ? 'free for the rest of the evening' : 'free until ' + hm(until)}`; };
+const says = one => (one.says && one.status === 'booked' ? `<span>${icon('says')} Says ${one.says} min late, about ${hm(one.start + one.says)}</span>` : '');
+const canArrive = one => one.status === 'booked' && app.now >= one.start - HOLD && (app.now >= one.start || free(one.spot, 0, app.now, one.start, one.id));
+const wouldFit = one => (stand(one) === 'decide' ? app.door.find(who => !pick(who.people, 'any', 0, app.now) && choices(who.people, 'any', 0, app.now, app.now + STAY, one.id).length) : null);
+
+function decisions(one) {                                // the buttons, by where the booking stands
+  const is = stand(one), arrived = canArrive(one) ? button('arrived:' + one.id, 'Arrived', 'main') : '';
+  if (is === 'asked') return button('yes:' + one.id, 'Say yes', 'main') + button('no:' + one.id, 'Say no', 'stop');
+  if (is === 'decide') return arrived + button('keep:' + one.id, `Keep ${MORE} more minutes`) + `<div class="apart">${button('give:' + one.id, 'Give away')}</div>`;
+  if (is === 'given') return (canUndo(one) ? button('undo:' + one.id, 'Undo') : '') + (atDoor(one.id) ? '' : button('here:' + one.id, "They're here now", canUndo(one) ? '' : 'main'));
+  return arrived;
+}
+function moving(one) {                                   // choosing another table, and the warning before a promise is broken
+  if (app.move === 'choose') {
+    const list = choices(one.people, 'any', 0, one.from, one.end, one.id).filter(spot => spot !== one.spot);
+    return `<div class="field"><h3>Move to which table?</h3><p class="soft">Free from ${hm(one.from)} to ${hm(one.end)} and big enough for ${one.people}:</p><div class="stack">${list.map(spot => button('to:' + spot, `${capital(spotName(spot))}<br><small class="soft">${seatsOf(spot)} seats, ${byWindow(spot) ? 'by the window' : 'inside'}</small>`)).join('') || '<p>No other table is free then.</p>'}
+      ${button('stay', `Stay at ${spotName(one.spot)}`, 'plain')}</div></div>`;
+  }
+  const other = choices(one.people, 'window', 0, one.from, one.end, one.id).filter(spot => spot !== one.spot)[0];
+  return `<div class="tell stop field" role="alert"><h3>${icon('late')} ${firstName(one.id)} was promised the window</h3><p>${capital(spotName(app.move))} isn't by the window. ${other ? `${capital(spotName(other))} is, and it's free.` : `No other window table is free at ${hm(one.from)}.`}</p>
+    <div class="stack">${button('stay', 'Go back')}${button('anyway', 'Move anyway', 'stop')}</div></div>`;
+}
+function details(one) {
+  const is = stand(one), waiting = wouldFit(one), off = is === 'given';
+  return `${says(one) ? `<p class="tell">${says(one)}</p>` : ''}
+    ${app.move ? '' : `${waiting ? `<p class="tell">${icon('door')} ${firstName(waiting.id)}'s ${waiting.people} at the door would fit here.</p>` : ''}
+    ${decisions(one) ? `<div class="acts">${decisions(one)}</div>` : ''}`}${app.move ? moving(one) : ''}
+    ${facts([['People', one.people], ['Time', `${hm(one.start)}${off ? '' : ` (table kept until ${hm(one.end)})`}`], ['Table', off ? `None now, it was ${spotName(one.spot)}` : `${capital(spotName(one.spot))}, ${byWindow(one.spot) ? 'by the window' : 'inside'}`],
+      ['Asked for', one.id.startsWith('door') || one.id === 'priya' ? 'A table, at the door' : one.where === 'window' ? `The window${byWindow(one.spot) ? ', promised' : ', but moved away'}` : 'Anywhere'], ['Came at', one.came ? hm(one.came) : ''], ['Phone', said(one.id, 'phone')], ['Note', said(one.id, 'note')]])}
+    ${!app.move && one.status === 'booked' ? `<div class="stack">${button('move', 'Move to another table')}</div>` : ''}`;
+}
+function doorItem(who) {
+  const spot = pick(who.people, 'any', 0, app.now), next = !spot && nextFree(who.people), was = booking(who.id);
+  return `<div><p class="name">${nameOf(who.id)}</p><p class="soft">${count(who.people, 'person', 'people')}, ${was ? `booked for ${hm(was.start)}, the table was given away` : `waiting since ${hm(who.since)}`}</p></div>
+    ${spot ? `${button('seat:' + who.id, `Seat at ${spotName(spot)}`, 'main')}<p class="soft">${capital(spotName(spot))}: ${spotInfo(spot, app.now)}</p>` : `<p class="soft">${icon('booked')} No table for ${who.people} is free now. ${next ? `The next one: ${spotName(next[1])} at ${hm(next[0])}.` : 'None tonight.'}</p>`}${canUndo(was) ? button('undo:' + who.id, 'Undo') : ''}`;
+}
+const adding = () => (app.adding ? `<div class="field"><h3>How many people?</h3><div class="seg">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => button('door:' + n, n)).join('')}</div></div>` : '');
+const doorHead = () => `<div class="headline"><h2>At the door</h2>${button('add', app.adding ? 'Close' : 'Add people')}</div>${adding()}`;
+const legend = () => `<div class="legend" aria-label="What the colours mean">${[['booked', 'Booked'], ['due', 'Due now'], ['seated', 'Seated'], ['late', `From ${AMBER} min late`], ['decide', `From ${HOLD} min: decide`], ['asked', 'Waits for an answer']].map(([is, text]) => `<span class="chip is-${is}">${icon(is)}${text}</span>`).join('')}</div>`;
+
+function header() {
+  const list = tonight(), is = kind => list.filter(one => kind.includes(stand(one))), sum = some => some.reduce((all, one) => all + one.people, 0);
+  const all = list.filter(one => !['given', 'asked'].includes(one.status)), asks = is(['asked']).length, behind = is(['late', 'kept', 'decide']).length;
+  return `<header><p class="brand">The Restaurant<small class="soft"> Tonight, ${DAYS[0][2]}</small></p><p class="clock" aria-label="The time now">${hm(app.now)}</p>
+    <p class="sums num"><span><b>${sum(all)}</b> guests tonight</span><span><b>${sum(is(['seated']))}</b> at the tables</span><span><b>${sum(is(['booked', 'due', 'late', 'kept', 'decide']))}</b> still to come</span>${behind ? `<span><b>${behind}</b> late</span>` : ''}${asks ? `<span><b>${asks}</b> ${asks === 1 ? 'waits' : 'wait'} for an answer</span>` : ''}</p>
+    ${app.news ? `<p class="news" role="status">${icon('seated')}<span>${app.news}</span></p>` : ''}${list.filter(canUndo).map(one => { const two = tablesOf(one.spot).length > 1;
+      return `<p class="news" role="status">${icon('given')}<span>${nameOf(one.id)}: ${spotName(one.spot)} ${two ? 'were' : 'was'} given away. Nobody has ${two ? 'them' : 'it'} yet.</span>${button('undo:' + one.id, 'Undo')}</p>`; }).join('')}</header>`;
+}
+
+// Variant 1: the time plan
+const part = minutes => Math.min(100, Math.max(0, (minutes - EVENING[0]) / (EVENING[1] - EVENING[0]) * 100));
+function bar(one) {
+  const is = stand(one), from = part(one.from), tables = tablesOf(one.spot), since = app.now - one.from;
+  const skip = since > 0 && since <= 50 && app.now < EVENING[1] ? since / (EVENING[1] - EVENING[0]) * 100 : 0;   // the words start after the line for now
+  return `<button data-do="open:${one.id}" class="bar is-${is} ${app.open === one.id ? 'open' : ''} ${tables.length > 1 ? 'two' : ''}" style="--at:${from};--long:${part(one.end) - from};--i:${tables[0] - 1};--n:${tables.length};--skip:${skip}" title="${nameOf(one.id)}">
+    <span>${icon(is)}<span>${nameOf(one.id)}</span></span><small>${one.people} ${one.where === 'window' ? icon('window') : ''}${said(one.id, 'note') ? icon('note') : ''}<span>${one.says && one.status === 'booked' && !['decide', 'kept'].includes(is) ? `Says ${one.says} min late` : WORDS[is](one)}</span></small></button>`;
+}
+function plan() {
+  const hours = []; for (let hour = EVENING[0] + 30; hour < EVENING[1]; hour += 60) hours.push(hour);
+  const running = app.now >= EVENING[0] && app.now < EVENING[1], near = hour => running && Math.abs(hour - app.now) < 24;
+  return `<div class="headline"><h2>The evening</h2><p class="soft">Tap a booking to open it</p></div><div class="frame"><div class="grid num">
+    <div class="names">${Object.entries(SEATS).map(([table, seats]) => `<div><b>${table}${WINDOW.includes(table) ? icon('window') : ''}</b>${seats} seats</div>`).join('')}</div>
+    <div class="lanes">${hours.map(hour => `<i style="--at:${part(hour)}">${near(hour) ? '' : `<span>${hm(hour)}</span>`}</i>`).join('')}${running ? `<i class="now" style="--at:${part(app.now)}"><span>${hm(app.now)}</span></i>` : ''}
+      ${tonight().filter(holds).map(bar).join('')}</div></div></div>`;
+}
+function planScreen() {
+  const opened = booking(app.open), on = app.screen.host, gone = tonight().filter(one => one.status === 'given' && !atDoor(one.id));
+  const gave = one => `<article class="late-ones"><div><p class="name">${nameOf(one.id)}</p><p class="soft">${one.people} people, booked for ${hm(one.start)}. Table given away.</p></div><div class="acts">${decisions(one)}</div></article>`;
+  return `<div class="host v1">${header()}<div class="page"><div class="side">
+      ${opened ? box('opened', on === 'booking', `<div class="headline"><p class="name">${nameOf(opened.id)}</p>${button('close', 'Close')}</div>${chip(opened)}${details(opened)}`) : ''}
+      ${box('door', on === 'tonight', `${doorHead()}${gone.filter(canUndo).map(gave).join('')}${app.door.map(who => `<article>${doorItem(who)}</article>`).join('') || (gone.length ? '' : '<p class="soft">Nobody is waiting.</p>')}
+        ${gone.filter(one => !canUndo(one)).map(gave).join('')}`)}
+      ${on === 'tonight' ? legend() : ''}</div>
+    ${box('plan', on === 'tonight', plan())}</div></div>`;
+}
+
+// Variant 2: the list, with the room beside it
+function row(one) {
+  const is = stand(one), open = app.open === one.id, quick = !open && ['due', 'late', 'kept', 'given'].includes(is) ? decisions(one) : '';
+  return `<article class="line ${is} ${open ? 'opened' : ''}"><button class="who" data-do="open:${one.id}" aria-expanded="${open}"><b class="num">${hm(one.start)}</b><span class="name">${nameOf(one.id)}</span>
+    <span>${chip(one)}<span>${count(one.people, 'person', 'people')}</span><span>${is === 'given' ? 'No table' : capital(spotName(one.spot))}${one.where === 'window' ? ' ' + icon('window') : ''}</span>${said(one.id, 'note') ? `<span>${icon('note')} Note</span>` : ''}${says(one)}</span></button>
+    ${quick}${open ? `<div class="more">${details(one)}</div>` : ''}</article>`;
+}
+function need(one) {
+  const is = stand(one), open = app.open === one.id, waiting = wouldFit(one);
+  return `<article class="need is-${is}-line ${open ? 'opened' : ''}"><div class="top"><div><p class="name">${nameOf(one.id)}</p><p class="soft num">${hm(one.start)}, ${one.people} people, ${is === 'given' ? 'had ' : ''}${spotName(one.spot)}</p></div>${chip(one)}</div>
+    ${open ? details(one) : `${says(one) ? `<p>${says(one)}</p>` : ''}${said(one.id, 'note') && is === 'asked' ? `<p>${icon('note')} ${said(one.id, 'note')}</p>` : ''}${waiting ? `<p>${icon('door')} ${firstName(waiting.id)}'s ${waiting.people} at the door would fit here.</p>` : ''}<div class="acts">${decisions(one)}</div>`}
+    ${button('open:' + one.id, open ? 'Less' : 'More about this booking', 'plain')}</article>`;
+}
+const PLACE = { 1: [4, 9, 15], 2: [21, 9, 15], 3: [44, 9, 15], 4: [70, 9, 25], 5: [4, 40, 21], 6: [27, 40, 21], 7: [52, 40, 21], 8: [75, 40, 21], 9: [4, 71, 30], 10: [38, 71, 30] };
+function room() {                                        // what every table is doing now; a table nobody sits at shows who comes next
+  const drawn = [], opened = booking(app.open), list = tonight().filter(one => holds(one) && one.end > app.now);
+  const asking = opened && app.move === 'choose' ? choices(opened.people, 'any', 0, opened.from, opened.end, opened.id) : [];
+  for (const table of Object.keys(SEATS)) {
+    if (drawn.some(([spot]) => tablesOf(spot).includes(table))) continue;
+    const here = list.filter(one => tablesOf(one.spot).includes(table)).sort((a, b) => a.from - b.from), one = opened && here.includes(opened) ? opened : here[0];
+    const clash = one && tablesOf(one.spot).some(other => drawn.some(([spot]) => tablesOf(spot).includes(other)) || (one !== opened && list.some(two => two.from < one.from && tablesOf(two.spot).includes(other))));
+    drawn.push(clash ? [table, one, here[0]] : [one ? one.spot : table, one]);
+  }
+  return `<div class="room"><i class="glass"></i><span>The window</span>${drawn.map(([spot, one]) => {
+    const tables = tablesOf(spot), [x, y, wide] = PLACE[tables[0]], last = PLACE[tables.at(-1)], place = `style="--x:${x};--y:${y};--w2:${last[0] + last[2] - x}"`, number = tables.join(' + ');
+    if (asking.includes(spot) && one !== opened) return `<button class="seat can" data-do="to:${spot}" ${place}><b>${number}</b><span>Free</span><small>${seatsOf(spot)} seats</small></button>`;
+    if (!one) return `<div class="seat free" ${place}><b>${number}</b><span>Free</span><small>${seatsOf(spot)} seats</small></div>`;
+    const is = stand(one), soon = is === 'booked';
+    return `<button class="seat is-${is} ${one === opened ? 'open' : ''}" data-do="open:${one.id}" ${place} aria-label="${spotName(spot)}, ${nameOf(one.id)}, ${WORDS[is](one)}"><b class="num">${icon(is)}${number}</b><span>${firstName(one.id)}</span><small>${soon ? 'at ' + hm(one.start) : is === 'decide' ? late(one) + ' min late' : is === 'asked' ? 'Asks, ' + hm(one.start) : WORDS[is](one)}</small></button>`;
+  }).join('')}<span class="way">${icon('door')} Door</span></div>`;
+}
+function listScreen() {
+  const list = tonight(), top = list.filter(one => ['decide', 'asked'].includes(stand(one)) || (canUndo(one) && !atDoor(one.id))), left = list.filter(one => stand(one) === 'left');
+  const rest = list.filter(one => !top.includes(one) && !left.includes(one) && !(one.status === 'given' && atDoor(one.id))), ready = app.door.filter(who => pick(who.people, 'any', 0, app.now)), wait = app.door.filter(who => !ready.includes(who));
+  const urgent = top.length + ready.length - top.filter(canUndo).length;          // a table just given away stays on top for its Undo, but needs nothing
+  return `<div class="host v2">${header()}<div class="page">
+    ${box('list', true, `<div class="headline"><h2>${urgent ? 'Needs you now' : 'Nothing needs you now'}</h2>${button('add', app.adding ? 'Close' : 'Add people at the door')}</div>${adding()}
+      ${top.length + ready.length ? `<div class="needs">${top.map(need).join('')}${ready.map(who => `<article class="need">${doorItem(who)}</article>`).join('')}</div>` : ''}
+      ${wait.length ? `<div class="door"><h3>${icon('door')} Waiting at the door</h3>${wait.map(who => `<article>${doorItem(who)}</article>`).join('')}</div>` : ''}
+      <div class="rows"><h2>The evening</h2>${left.length ? `<p class="soft">${count(left.length, 'table')} finished earlier</p>` : ''}${rest.map(row).join('')}</div>`)}
+    ${box('map', true, `<div class="headline"><h2>The room</h2><p class="soft">At ${hm(app.now)}</p></div>${room()}${legend()}`)}</div></div>`;
+}
+
+function page() {
+  if (person === 'host' && variant === '1') queueMicrotask(() => {                // on a phone the plan scrolls in its frame: show the button to tap, or now
+    const frame = document.querySelector('.frame'), show = frame?.querySelector('.tap-here, .bar.open') || frame?.querySelector('.now');
+    if (show && frame.scrollWidth > frame.clientWidth) frame.scrollLeft = show.getBoundingClientRect().left - frame.getBoundingClientRect().left + frame.scrollLeft - (show.matches('.now') ? 190 : 90);
+  });
+  if (person === 'host' && variant === '2' && app.open) queueMicrotask(() => {    // a booking opened in the list stays in sight
+    if (!document.querySelector('.tap-here')) document.querySelector('.v2 .opened')?.scrollIntoView({ block: 'nearest' });
+  });
+  return person !== 'host' ? guest() : variant === '1' ? planScreen() : listScreen();
+}
+
+// 4. THE VARIANTS, THE PEOPLE AND THE PATHS
+// Number 2 comes first, so the mock opens in it (HOST-1). A plain object always puts the number 1 first, so the order is given here.
+const VARIANTS = new Proxy({ 1: 'The time plan', 2: 'The list and the room' }, { ownKeys: () => ['2', '1'] });
+const PEOPLE = { maya: 'Maya, a guest', ivan: 'Ivan, a guest', elena: 'Elena, a guest', daniel: 'Daniel, a guest', host: 'The host, on the computer' };
+const GROUPS = { A: 'It goes well', B: 'A big group asks', C: 'Somebody is late', D: 'The window' };
+const only = (v, one, ...list) => (v === one ? list : []);
+const openOn1 = (v, id, words) => only(v, '1', ['host', 'open:' + id, words]);     // the list has the buttons at once, the plan opens the booking first
+const elenaAsks = v => [
+  ['elena', 'people:8', 'Elena wants a table for her father\'s birthday. Tap "8".'],
+  ['elena', 'time:1930', 'For eight, two tables must be free together. Tap "19:30".'],
+  ['elena', 'fill', 'A group this big waits for a yes, and the page says so. Tap "Name", and her phone fills in her details.'],
+  ['elena', 'book', 'Everything is there. Tap "Ask for a table".'],
+  ['elena', 'clock:1641', 'It isn\'t a booking yet, and she has to look here again. Press Next: ten minutes pass.'],
+  ['host', 'look', "Still no answer. Press Next to see the host's screen."],
+  ...openOn1(v, 'elena', 'Elena\'s question is the dashed blue bar on tables 7 and 8, pencilled in. Tap "Elena Vasquez-Moreau".'),
+];
+const PATHS = {
+  A1: { name: 'Maya books a window table for two, and the host seats her', end: 'Maya sits by the window. She tapped four times to book, the host once or twice to seat her.',
+    from: () => evening({ now: 1210, without: ['maya'] }),
+    steps: v => [
+      ['maya', 'time:2000', 'Maya wants a table for two tonight. Two people and today are already chosen: tap "20:00".'],
+      ['maya', 'where:window', 'A window table is free at eight. Tap "By the window".'],
+      ['maya', 'fill', 'Now her details. Tap "Name", and her phone fills them in.'],
+      ['maya', 'book', 'The page says how long the table is held. Tap "Book table".'],
+      ['host', 'clock:2002', "She's booked, and the app has picked the table. Press Next: it's evening, Maya comes in, and you see the host's screen."],
+      ...openOn1(v, 'maya', 'Maya has come in. Her bar is on table 3, at 20:00: tap "Maya Lindgren".'),
+      ['host', 'arrived:maya', v === '1' ? 'Her booking is open beside the plan. Tap "Arrived".' : 'Maya has come in. Find her in the list at 20:00, and tap "Arrived".'],
+    ] },
+  A2: { name: 'Ivan books for seven and is confirmed at once, on two tables pushed together', end: "Ivan's seven have tables 5 and 6, pushed together, and nobody had to say yes.",
+    from: () => evening({ now: 1240, without: ['ivan', 'daniel'] }),
+    steps: () => [
+      ['ivan', 'people:7', 'Ivan wants a table for seven tonight. Tap "7".'],
+      ['ivan', 'time:2000', 'Only times with enough room for seven can be tapped. Tap "20:00".'],
+      ['ivan', 'fill', 'Seven don\'t fit at a window table, so the page has chosen "Anywhere". Tap "Name", and his phone fills in his details.'],
+      ['ivan', 'book', 'Up to seven people need no yes from the host. Tap "Book table".'],
+      ['host', 'look', "He's booked at once. Press Next to see the host's screen at the same moment."],
+      ['host', 'open:ivan', 'The app has pushed two tables together for him. Tap "Ivan Petrov".'],
+    ] },
+  B1: { name: 'Elena asks for a table for eight: the host says yes', end: 'Elena has her table for eight, and knows it.', from: () => evening({ now: 1631, without: ['elena', 'daniel'] }),
+    steps: v => [...elenaAsks(v), ['host', 'yes:elena', 'The host sees the size, the time, the tables and the note. Tap "Say yes".'], ['elena', 'look', 'The tables are hers now. Press Next: Elena looks at her booking page again.']] },
+  B2: { name: 'Elena asks for a table for eight: the host says no', end: 'Elena knows that nothing is booked, and can look for another time.', from: () => evening({ now: 1631, without: ['elena', 'daniel'] }),
+    steps: v => [...elenaAsks(v), ['host', 'no:elena', 'Tonight eight are too many for the host. Tap "Say no".'], ['elena', 'look', 'The two tables can be booked again. Press Next: Elena looks at her booking page again.']] },
+  C1: { name: "Ivan's seven are stuck in traffic and say so: the host keeps the table, and they come", end: "Ivan's seven have their table, and the host knew all along that they were coming.",
+    from: () => evening({ now: 1952, waits: ['ivan'] }),
+    steps: v => [
+      ['ivan', 'screen:late', 'It\'s 19:52, and Ivan\'s seven are stuck in traffic. Tap "I\'m running late".'],
+      ['ivan', 'late:20', 'He\'s told that it doesn\'t guarantee the table. Tap "20 minutes".'],
+      ['host', 'look', "His page shows that the restaurant knows. Press Next to see the host's screen."],
+      ['host', 'clock:2015', v === '1' ? 'Ivan\'s bar, on tables 5 and 6, now says "Says 20 min late". Press Next: it\'s 20:15.' : 'Ivan\'s line, at 20:00, now says "Says 20 min late". Press Next: it\'s 20:15.'],
+      ...openOn1(v, 'ivan', 'The 15 minutes are over, and the bar on tables 5 and 6 is red. Tap "Ivan Petrov".'),
+      ['host', 'keep:ivan', `${v === '1' ? '' : 'The 15 minutes are over, and Ivan is on top. '}He said he's coming, but four people wait at the door. Tap "Keep 10 more minutes".`],
+      ['ivan', 'look', "Press Next to see what Ivan's phone says now."],
+      ['host', 'clock:2021', "He can see how long he has. Press Next: it's 20:21, and the seven come in."],
+      ...openOn1(v, 'ivan', 'They\'re here. Tap "Ivan Petrov" on tables 5 and 6.'),
+      ['host', 'arrived:ivan', v === '1' ? 'Tap "Arrived".' : 'They\'re here. Find Ivan in the list at 20:00, and tap "Arrived".'],
+    ] },
+  C2: { name: "Daniel doesn't come and says nothing: his table goes to people at the door, then he turns up and gets another one", end: 'The table was empty for 15 minutes, not for the whole evening, and Daniel still eats here.',
+    from: () => evening({ now: 2010, waits: ['daniel'] }),
+    steps: v => [
+      ['host', 'clock:2015', "It's 20:10. Daniel's table for four, number 9, is empty, so it has turned amber. Press Next: five more minutes pass."],
+      ...openOn1(v, 'daniel', 'After 15 minutes the bar on table 9 is red, and the host decides. Tap "Daniel Okonkwo".'),
+      ['host', 'give:daniel', `${v === '1' ? '' : 'After 15 minutes Daniel is on top, and the host decides. '}Four people wait at the door, and they would fit. Tap "Give away", which stands apart from the others.`],
+      ['host', 'seat:priya', 'Table 9 is free, and the app offers it to Priya\'s four. Until they have it, "Undo" would give it back to Daniel. Tap "Seat at table 9".'],
+      ['daniel', 'look', "Somebody else has table 9 now, so \"Undo\" is gone. Press Next to see what Daniel's phone says."],
+      ['host', 'clock:2034', "He reads that the table is gone, but that he can still come. Press Next: it's 20:34, and Daniel stands at the door."],
+      ['host', 'here:daniel', 'Nobody who sits is moved. Find Daniel Okonkwo, and tap "They\'re here now".'],
+      ['host', 'seat:daniel', 'Table 10 was left at 20:30, and nobody has booked it after that. Tap "Seat at table 10".'],
+    ] },
+  C3: { name: "The host gives Daniel's table away by mistake, and takes it back", end: "Daniel's four sit at table 9. Taking the mistake back was one tap.",
+    from: () => evening({ now: 2015, waits: ['daniel'] }),
+    steps: v => [
+      ...openOn1(v, 'daniel', 'It\'s 20:15, and Daniel is 15 minutes late. The bar on table 9 is red: tap "Daniel Okonkwo".'),
+      ['host', 'give:daniel', `${v === '1' ? '' : "It's 20:15, and Daniel is 15 minutes late. "}The host wants to keep his table, but taps the wrong button on a busy night. Tap "Give away".`],
+      ['host', 'undo:daniel', 'The message says what happened. "Undo" is there and on Daniel\'s booking, because nobody else has table 9 yet. Tap "Undo".'],
+      ['host', 'clock:2018', "Table 9 is Daniel's again, and he's as late as before. Press Next: it's 20:18, and Daniel comes in."],
+      ...openOn1(v, 'daniel', 'Daniel is here. Tap "Daniel Okonkwo" on table 9.'),
+      ['host', 'arrived:daniel', v === '1' ? 'Tap "Arrived".' : 'Daniel is here, and he\'s still on top. Tap "Arrived".'],
+    ] },
+  D1: { name: "Maya wants the window, but it's full at eight: she takes another choice", end: 'Maya has her table at eight, inside. The window was never promised to her.',
+    from: () => evening({ now: 1210, without: ['maya'], cancelled: ['elena'], first: ['nora'] }),
+    steps: () => [
+      ['maya', 'time:2000', 'Maya wants a window table at eight. Only times with the small window have one free: tap "20:00" anyway.'],
+      ['maya', 'where:any', '"By the window" is full at 20:00, so it can\'t be tapped. She could take 20:30 by the window, but eight matters more: tap "Anywhere".'],
+      ['maya', 'fill', 'Tap "Name", and her phone fills in her details.'],
+      ['maya', 'book', 'The page says "anywhere", so she knows what she gets. Tap "Book table".'],
+      ['host', 'look', "She's booked. Press Next to see the host's screen at the same moment."],
+      ['host', 'open:maya', 'The app has taken the smallest table that was free, number 8. Tap "Maya Lindgren".'],
+    ] },
+  D2: { name: 'The host moves Maya away from the window: the app warns first', end: "Maya reads that her table isn't by the window any more, before she comes.",
+    from: () => evening({ now: 1850, waits: ['maya'], cancelled: ['elena'] }),
+    steps: () => [
+      ['host', 'open:maya', 'It\'s 18:50, and the heating beside table 3 is broken. Maya has that table at 20:00: tap "Maya Lindgren".'],
+      ['host', 'move', 'She asked for the window, and it was promised. Tap "Move to another table".'],
+      ['host', 'to:8', 'Only tables that are free for her whole time are offered. Tap "Table 8".'],
+      ['host', 'anyway', 'The app warns before anything changes. "Go back" would leave her where she is; tap "Move anyway".'],
+      ['maya', 'look', 'She has been moved. Press Next to see her booking page.'],
+    ] },
+};
+
+// 5b. THE FLOATING WINDOW: leave it as it is.
+const $ = id => document.getElementById(id), link = new URLSearchParams(location.search), root = document.documentElement.dataset;
+const known = (list, key) => (key in list ? key : Object.keys(list)[0]);
+let variant = known(VARIANTS, link.get('v')), path = known(PATHS, (link.get('path') || '').toUpperCase());
+let app, person, step, away, trail;                      // trail: the app before step 1, after step 1, and so on
+let typed = {};                                          // what somebody typed into a field with data-type="name"
+const steps = () => PATHS[path].steps(variant), moment = () => JSON.stringify({ person, app });
+
+function act(what) { if (what !== 'look') { const [name, value] = what.split(':'); ACTIONS[name](value); } }
+function go(to) { step = Math.max(0, Math.min(to, trail.length - 1)); ({ person, app } = JSON.parse(trail[step])); away = false; }
+function begin(at) {
+  app = start(); PATHS[path].from?.(); person = steps()[0][0]; trail = [moment()];
+  for (const [who, what] of steps()) { person = who; act(what); trail.push(moment()); }
+  go(at);
+}
+function find() {                                        // after a tap in the app: which step is this?
+  const here = moment(), at = [step + 1, step, trail.indexOf(here)].find(i => trail[i] === here);
+  away = at === undefined; if (!away) step = at;
+}
+const after = () => Object.keys(PATHS)[Object.keys(PATHS).indexOf(path) + 1];
+const BAR = {
+  next() { if (away) go(step); else if (step < trail.length - 1) go(step + 1); else BAR.path(after()); },
+  prev() { go(away ? step : step - 1); },
+  path(key) { path = key; typed = {}; begin(0); },
+  variant(key) {                                         // the same moment in the other variant: before the next action both have
+    const old = steps(), nth = (list, i) => list.slice(0, i).filter(one => one[1] === list[i][1]).length;
+    variant = key;
+    const at = old.slice(step).map((one, i) => steps().findIndex((other, j) => other[1] === one[1] && nth(steps(), j) === nth(old, step + i)));
+    begin(at.find(i => i >= 0) ?? Infinity);
+  },
+  person(key) { person = key; find(); },
+  view(key) { root.view = key; link.set('view', key); },
+  theme() { root.theme = root.theme === 'dark' ? 'light' : 'dark'; link.set('t', root.theme); },
+  list() { $('mock').classList.toggle('list'); },
+  fold() { $('mock').classList.toggle('folded'); $('mock').classList.remove('list'); },
+};
+function draw() {
+  const all = steps(), now = away ? null : all[step], paths = Object.keys(PATHS), folded = $('mock').classList.contains('folded');
+  const choice = (name, list, on) => Object.entries(list).map(([key, text]) =>
+    `<button data-bar="${name}:${key}" aria-pressed="${key === on}">${text}</button>`).join('');
+  const change = (name, list, on) => Object.keys(list).length > 1 ? choice(name, list, on) : '';   // one choice is no choice
+  const letters = Object.fromEntries(Object.entries(VARIANTS).map(([key, text]) => [key, `${key} · ${text}`]));
+  $('which').textContent = `Mock controls · path ${paths.indexOf(path) + 1} of ${paths.length}`;
+  $('path').textContent = $('short').textContent = `${path} · ${PATHS[path].name}`;
+  $('path').setAttribute('aria-expanded', $('mock').classList.contains('list'));
+  const names = Object.fromEntries(paths.map(key => [key, `<span>${key} · ${PATHS[key].name}</span><small>${PATHS[key].steps(variant).length + 1} steps</small>`]));
+  $('list').innerHTML = Object.entries(GROUPS).map(([letter, title]) =>
+    `<p>${letter} · ${title}</p>` + choice('path', Object.fromEntries(Object.entries(names).filter(([key]) => key[0] === letter)), path)).join('');
+  $('count').textContent = away ? 'Off the path' : `Step ${step + 1} of ${all.length + 1}`;
+  $('person').textContent = ` · You are ${PEOPLE[person]}`;
+  $('words').textContent = away ? 'Look around as long as you like. The path waits for you.' : now ? now[2] : `The end. ${PATHS[path].end}`;
+  $('prev').disabled = !away && !step;
+  $('next').textContent = away ? `Back to step ${step + 1}` : now ? 'Next ›' : after() ? `Next: ${after()} ›` : 'Done';
+  $('next').disabled = !away && !now && !after();
+  $('fold').textContent = folded ? '+' : '–'; $('fold').setAttribute('aria-label', folded ? 'Open' : 'Fold');
+  $('quiet').firstChild.textContent = `Variant ${letters[variant]}`;
+  $('variants').innerHTML = change('variant', letters, variant);
+  $('people').innerHTML = change('person', Object.fromEntries(Object.entries(PEOPLE).map(([key, text]) => [key, text.split(',')[0]])), person);
+  $('view').innerHTML = choice('view', { desktop: 'Desktop', phone: 'Phone' }, root.view);
+  $('app').innerHTML = page();
+  if (now && now[0] === person) [...$('app').querySelectorAll(`[data-do="${now[1]}"]`)].find(el => el.getClientRects().length)?.classList.add('tap-here');
+  for (const [key, value, usual] of [['path', path], ['v', variant, Object.keys(VARIANTS)[0]], ['step', String(step + 1), '1']]) value === usual ? link.delete(key) : link.set(key, value);
+  try { history.replaceState(null, '', '?' + link); } catch { /* some browsers refuse this for a file opened from the disk */ }
+  settle();
+}
+
+// The window stays where you put it. It only steps aside when it would cover the button to tap.
+const spot = { x: innerWidth < 900 ? 9999 : 0, y: 9999 };  // at first: the bottom, where a thumb is; on a desktop bottom left
+let drag, dragged;
+function put(x, y) { $('mock').style.setProperty('--x', x + 'px'); $('mock').style.setProperty('--y', y + 'px'); }
+function settle() {
+  const box = $('mock'), target = document.querySelector('.tap-here');
+  document.documentElement.style.setProperty('--w', box.offsetWidth + 'px');
+  document.documentElement.style.setProperty('--h', box.offsetHeight + 'px');
+  put(spot.x, spot.y);
+  if (!target) return;
+  target.scrollIntoView({ block: 'nearest' });
+  const t = target.getBoundingClientRect(), b = box.getBoundingClientRect(), gap = 12;
+  if (t.left < b.right + gap && t.right > b.left - gap && t.top < b.bottom + gap && t.bottom > b.top - gap)
+    put(spot.x, t.top - b.height - gap > 8 ? t.top - b.height - gap : t.bottom + gap);
+}
+addEventListener('pointerdown', event => {
+  const b = $('mock').getBoundingClientRect(); dragged = false;
+  if (event.target.closest('#mock') && !event.target.closest('#list')) drag = { x: event.clientX, y: event.clientY, left: b.left, top: b.top };
+});
+addEventListener('pointermove', event => {
+  if (!drag || (!dragged && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 8)) return;
+  if (!dragged) { dragged = true; $('mock').setPointerCapture(event.pointerId); }
+  put(spot.x = drag.left + event.clientX - drag.x, spot.y = drag.top + event.clientY - drag.y);
+});
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, () => { drag = null; });
+addEventListener('resize', settle);
+$('quiet').addEventListener('toggle', settle);
+document.addEventListener('click', event => {
+  if (dragged) { dragged = false; return; }
+  const open = $('mock').classList.contains('list'), target = event.target.closest('[data-do], [data-bar]'), before = person + app.screen[person] + path;
+  if (open && !event.target.closest('#mock')) { $('mock').classList.remove('list'); if (!target) draw(); }   // a tap beside the list closes it
+  if (!target) return;
+  if (target.dataset.do) { act(target.dataset.do); find(); }
+  else { const [name, key] = target.dataset.bar.split(':'); BAR[name](key); if (name === 'path') $('mock').classList.remove('list'); }
+  if (target.closest('#quiet') && innerWidth < 900) $('quiet').open = false;
+  draw();
+  if (!open) $('list').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' });
+  if (before !== person + app.screen[person] + path) {
+    $('app').scrollTop = 0;
+    if ($('app').clientWidth >= 800) $('app').querySelector('.current')?.scrollIntoView({ block: 'nearest' });  // beside the others: show it
+    settle();
+  }
+});
+document.addEventListener('input', event => { const name = event.target.dataset.type; if (name) typed[name] = event.target.value; });
+root.theme = link.get('t') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+root.view = link.get('view') || 'desktop';
+begin((Number(link.get('step')) || 1) - 1);
+draw();
+window.mock = { BAR, draw, get state() { return { variant, path, person, step, steps: steps().length, away, app }; } };  // for checks
+</script>
+</html>
