@@ -2,11 +2,23 @@
 import { ApiError, get, keepFresh, newRequestId, post } from '../shared/api.js';
 import { $, find, html, tapped } from '../shared/html.js';
 import { dayName } from '../shared/words.js';
-import { findBooking, legend, list, needs, needsYou, news, room, sums } from './parts.js';
+import { cancelledNews, findBooking, legend, list, needs, needsYou, news, room, sums } from './parts.js';
 import { patch } from './patch.js';
 
 const ui = { open: null, move: null, others: null, finished: false, fresh: new Set() };
 let evening = null, lost = null, message = null;
+
+// The cancellations that the host has put away, on this computer only: their marks, nothing about the guests.
+const AWAY = 'cancelled-put-away', away = new Set();
+const readAway = () => { try { for (const mark of JSON.parse(localStorage.getItem(AWAY)) ?? []) away.add(mark); } catch { /* then it lasts until the next reload */ } };
+readAway();
+function putAway(marks) {
+  readAway();                                              // another tab may have added some
+  for (const mark of marks) away.add(mark);
+  const tonight = evening.cancelled.map(one => one.mark).filter(mark => away.has(mark));
+  try { localStorage.setItem(AWAY, JSON.stringify(tonight)); } catch { /* as above */ }
+  show();
+}
 
 // SHOWING
 const scroller = () => document.scrollingElement;
@@ -21,7 +33,7 @@ function holdStill(work) {
   const focused = /** @type {any} */ (document.activeElement), point = document.elementFromPoint(hand.x, hand.y), under = point?.closest('#list article, #adding'), button = under && point.closest('button[data-key]'), used = focused?.closest('#list article, #adding'), typing = focused?.matches('input') && used;
   const inSight = [...body.querySelectorAll('article')].filter(one => { const { bottom } = one.getBoundingClientRect(); return bottom > $('top').getBoundingClientRect().bottom; });
   /** @type {{ one: any, key: string, top: number }[]} */ const places = busy || scroller().scrollTop > 0 ? [typing, button, under, used, ui.open !== null && byKey(`b${ui.open}`), ...inSight].filter(Boolean).map((/** @type {any} */ one) => ({ one, key: one.dataset.key, top: one.getBoundingClientRect().top })) : [];
-  const before = new Map([...document.querySelectorAll('button')].map(one => [one, one.getBoundingClientRect()]));
+  const before = new Map([...document.querySelectorAll('button')].map(one => [one, { marks: one.dataset.marks, top: one.getBoundingClientRect().top, left: one.getBoundingClientRect().left }]));
   const focusKey = focused?.dataset?.key, focusOn = focused?.closest('article')?.dataset.key?.slice(1) ?? focusKey?.split(':')[1];
   work();
   if (focused && focused !== document.body && !focused.isConnected) (byKey(focusKey) ?? byKey(`open:${focusOn}`) ?? byKey(`d${focusOn}`)?.querySelector('button') ?? $('needs-title')).focus({ preventScroll: true });
@@ -34,12 +46,12 @@ function holdStill(work) {
   }
   for (const one of document.querySelectorAll('button')) {
     const was = before.get(one), is = one.getBoundingClientRect();
-    if (!was || Math.abs(was.top - is.top) > 6 || Math.abs(was.left - is.left) > 6) movedAt.set(one, performance.now());
+    if (!was || Math.abs(was.top - is.top) > 6 || Math.abs(was.left - is.left) > 6 || was.marks !== one.dataset.marks) movedAt.set(one, performance.now());
   }
 }
 function show(still = true) {
   (still ? holdStill : work => work())(() => {
-    patch($('news'), evening ? news(evening, { message, lost }) : html`${lost && html`<p class="news stop"><span>${lost.offline ? "There's no connection to the app." : 'The app has a problem.'} We keep trying.</span></p>`}`);
+    patch($('news'), evening ? news(evening, { message, lost, away }) : html`${lost && html`<p class="news stop"><span>${lost.offline ? "There's no connection to the app." : 'The app has a problem.'} We keep trying.</span></p>`}`);
     if (!evening) return;
     const { keys } = needsYou(evening), many = keys.length, { now, pretendTime } = evening;
     $('practice').hidden = !pretendTime;
@@ -82,7 +94,7 @@ let known = null;
 function take(next, byHost = false) {
   if (evening && !byHost && ui.open !== null && findBooking(evening, ui.open) && !findBooking(next, ui.open)) {     // open a moment ago, and now cancelled by the guest or answered by a colleague
     const { name, time } = findBooking(evening, ui.open);
-    say(name, `The booking for ${time} isn't on the list any more. It was cancelled, or a colleague has answered it.`, true);
+    if (!next.cancelled.some(one => one.id === ui.open)) say(name, `The booking for ${time} isn't on the list any more. It was cancelled, or a colleague has answered it.`, true);
     ui.open = ui.move = null;
   }
   const one = ui.open !== null && findBooking(next, ui.open);
@@ -93,6 +105,10 @@ function take(next, byHost = false) {
   known = new Set(keys.map(({ key }) => key));
   for (const { key } of news) { ui.fresh.add(key); setTimeout(() => { ui.fresh.delete(key); showSoon(); }, 60_000); }
   if (news.length && !byHost && !message?.problem) { say('', news.map(({ text }) => text).join(' ')); message.calls = true; }
+  if (evening) {                                           // the notice at the top shows it; this is for who can't see it
+    const gone = cancelledNews(next, away).filter(one => !evening.cancelled.some(({ mark }) => mark === one.mark));
+    if (gone.length) aloud(`${news.length && message?.calls ? `${message.text} ` : ''}${gone.map(one => `${one.name}, ${one.time}, has cancelled.`).join(' ')}`);
+  }
   evening = next;
 }
 const within = (work, seconds) => Promise.race([work, new Promise((_, fail) => setTimeout(() => fail(new ApiError(0, { error: { code: 'offline', message: '' } })), seconds * 1000))]);
@@ -165,6 +181,7 @@ document.addEventListener('click', event => {
   const { do: what, id, tables, anyway } = button.dataset;
   if (HERE[what]) return HERE[what](Number(id));
   if (event.detail > 0 && performance.now() - (movedAt.get(button) ?? -Infinity) < SETTLED) return;                  // this button has only just come under the finger
+  if (what === 'away') return putAway(button.dataset.marks.split(','));
   const spot = tables && { tables: tables.split(',').map(Number) };
   if (what !== 'move') return act(button, what, Number(id), spot || {});
   const one = findBooking(evening, ui.open), choice = one?.moveTo.find(other => String(other.tables) === tables);

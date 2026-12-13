@@ -199,7 +199,8 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
   "door": [
     { "id": 21, "name": "Priya Raman", "people": 4, "since": "20:05", "bookedFor": null, "phone": "", "note": "",
       "fits": [], "nextFree": { "time": "20:30", "tables": [10], "text": "table 10" }, "can": { "seat": false, "undo": false } }
-  ]
+  ],
+  "cancelled": [{ "id": 15, "name": "Lucas Fontaine", "people": 2, "time": "21:30", "freed": "table 3", "mark": "15-1766081520000" }]
 }
 ```
 
@@ -209,6 +210,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `open`: false on Mondays. `sums.late` counts tables (`late`, `kept`, `decide`), the first three count people, without those whose time is over (`timeOver`).
 - `tables`: `sitting` is the booking that sits there now, `next` the next one that has it tonight; both may be `null`.
 - `bookings`: tonight's, by time: `asked`, `booked`, `due`, `late`, `kept`, `decide`, `seated`, `left`, `given`. Cancelled and declined ones aren't there.
+- `cancelled`: who cancelled for tonight, or took back a question for tonight, the latest first. They stay there for the evening. `freed` is the table that became free then, `null` if their time was over already; somebody else may have it by now. `mark` is different for every cancellation: the browser remembers by it which notices the host has put away, the server doesn't know.
 - `questions`: groups of 8 that wait for an answer, **tonight's and other days'** (look at `day`), with the same fields. Tonight's are in `bookings` too.
 
 **A booking**
@@ -221,7 +223,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `moveTo`: the tables free for their whole time, the smallest first: `{ "tables": [9], "text": "table 9", "seats": 6, "byWindow": false, "freeUntil": null, "breaksPromise": true }`. `freeUntil: null`: for the rest of the evening. `breaksPromise`: this one needs the host's "Move anyway".
 - `pastPlanned`: they still sit there after the planned end. `next.near`: the next party comes within 15 minutes, or should sit there already: warn the host.
 - `stillTakenBy`: `{ "id": 9 }` when this party comes within 15 minutes, or is here, and somebody still sits at their table. Offer "They've left" on that one, or move this one.
-- `wouldFit`: with `decide`, the people at the door who would fit here and nowhere else now.
+- `wouldFit`: with `decide` or `pastPlanned`, the people at the door who would fit here and nowhere else now.
 - `atDoor`: their table was given away, and they're on the list at the door.
 
 **At the door**

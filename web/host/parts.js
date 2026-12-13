@@ -3,6 +3,7 @@
 //   ui.move      null, 'choose', or the tables that wait for "Move anyway"
 //   ui.others    the id of the party at the door whose other tables are shown
 //   ui.finished  whether the tables that finished earlier are shown
+//   away         the marks of the cancellations that the host has put away, see `news`
 //   ui.fresh     what has just started to need the host, see `needsYou`
 import { html } from '../shared/html.js';
 import { count, dayName, people } from '../shared/words.js';
@@ -11,7 +12,7 @@ const PICTURES = {
   booked: html`<circle cx="8" cy="8" r="6"/><path d="M8 4.500V8l2.500 1.500"/>`, due: html`<path d="M2 8h9M7.500 4 11.500 8l-4 4M14 3v10"/>`, seated: html`<path d="m2.500 8.500 3.500 3.500 7.500-8"/>`,
   late: html`<path d="M8 2 14.500 13.500h-13zM8 6.500v3.500M8 11.600v.4"/>`, kept: html`<path d="M4 2h8M4 14h8M5 2c0 4 6 4 6 12M11 2c0 4-6 4-6 12"/>`, decide: html`<circle cx="8" cy="8" r="6.500"/><path d="M8 4.500v4.200M8 11v.4"/>`,
   asked: html`<path d="M5.500 6a2.500 2.500 0 1 1 3.600 2.200c-.8.4-1.100.9-1.100 1.600M8 12.300v.4"/>`, left: html`<path d="M6 3H3v10h3M6 8h8M11 5l3 3-3 3"/>`, given: html`<path d="M3 5h9l-2.500-2.500M13 11H4l2.500 2.500"/>`,
-  window: html`<path d="M3 2h10v12H3zM8 2v12M3 8h10"/>`, says: html`<path d="M2.500 3h11v7.500H8L5 13.500v-3H2.500z"/>`, note: html`<path d="M3.500 2h9v12h-9zM6 5.500h4M6 8.500h4"/>`, door: html`<path d="M4 14V2h8v12M2 14h12M9.500 8v.5"/>`,
+  cancelled: html`<path d="m4 4 8 8M12 4l-8 8"/>`, window: html`<path d="M3 2h10v12H3zM8 2v12M3 8h10"/>`, says: html`<path d="M2.500 3h11v7.500H8L5 13.500v-3H2.500z"/>`, note: html`<path d="M3.500 2h9v12h-9zM6 5.500h4M6 8.500h4"/>`, door: html`<path d="M4 14V2h8v12M2 14h12M9.500 8v.5"/>`,
 };
 const icon = name => html`<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PICTURES[name]}</svg>`;
 
@@ -20,7 +21,7 @@ const plural = (tables, one, more) => (tables.length > 1 ? more : one);
 const firstName = one => one.name.split(' ')[0];
 const WORDS = {
   booked: () => 'Booked', due: () => 'Due now', late: one => `${one.minutesLate} min late`, kept: one => `Kept until ${one.heldUntil}`, decide: one => (one.timeOver ? 'Time over' : `${one.minutesLate} min late: decide`),
-  seated: () => 'Seated', asked: () => 'Waits for your answer', left: () => 'Left', given: () => 'Table given away',
+  seated: () => 'Seated', asked: () => 'Waits for your answer', left: () => 'Left', given: () => 'Table given away', cancelled: () => 'Cancelled',
 };
 const chip = one => html`<span class="chip is-${one.state}">${icon(one.state)}${WORDS[one.state](one)}</span>`;
 
@@ -33,14 +34,16 @@ export const findBooking = (evening, id) => evening.bookings.find(one => one.id 
 export function needsYou(evening) {
   const first = evening.bookings.filter(one => one.state === 'decide' || (one.can.undo && !one.atDoor));
   const needed = evening.bookings.filter(one => one.pastPlanned && one.next?.near);
+  const overdue = evening.bookings.filter(one => one.pastPlanned && !one.next?.near && one.wouldFit.length > 0);      // nobody has booked the table next, but somebody at the door would fit there
   const seats = evening.door.filter(one => one.can.seat);
   const keys = [
     ...first.filter(one => one.state === 'decide').map(one => ({ key: `decide:${one.id}`, text: one.timeOver ? `${one.name} didn't come, and the time is over.` : `${one.name} is ${one.minutesLate} minutes late. You decide.` })),
     ...needed.map(one => ({ key: `needed:${one.id}`, text: `${capital(one.tablesText)} ${plural(one.tables, 'is', 'are')} needed for ${one.next.time}, and ${one.name} is still there.` })),
     ...seats.map(one => ({ key: `seat:${one.id}`, text: `${capital(one.fits[0].text)} ${plural(one.fits[0].tables, 'is', 'are')} free for ${one.name}, at the door.` })),
+    ...overdue.map(one => ({ key: `overdue:${one.id}`, text: `${one.name} is still at ${one.tablesText}, planned until ${one.until}. ${whoWaits(evening, one)}` })),
     ...evening.questions.map(one => ({ key: `asked:${one.id}`, text: `${one.name} asks for a table for ${one.people}${one.day === evening.evening ? ' tonight' : ` on ${dayName(one.day)}`}, at ${one.time}.` })),
   ];
-  return { first, needed, seats, questions: evening.questions, keys };
+  return { first, needed, seats, overdue, questions: evening.questions, keys };
 }
 
 // THE TOP
@@ -48,10 +51,17 @@ export function sums({ sums: all }) {
   const of = (many, words) => html`<span><b>${many}</b> ${words}</span>`;
   return html`${of(all.guests, all.guests === 1 ? 'guest tonight' : 'guests tonight')}${of(all.seated, 'at the tables')}${of(all.toCome, 'still to come')}${all.late > 0 && of(all.late, 'late')}${all.waitingForAnswer > 0 && of(all.waitingForAnswer, all.waitingForAnswer === 1 ? 'waits for an answer' : 'wait for an answer')}`;
 }
-export function news(evening, { message, lost }) {
+// Who cancelled: one notice for all of them, so that it never grows over what needs the host. Everybody is in the evening's list too.
+const cancelledWords = one => html`<b>${one.name}</b>, ${one.time}, ${people(one.people)}.${one.freed && ` ${capital(one.freed)} became free.`} `;
+export const cancelledNews = (evening, away) => evening.cancelled.filter(one => !away.has(one.mark));
+function cancelledNotice(evening, away) {
+  const all = cancelledNews(evening, away), marks = all.map(one => one.mark).join();
+  return all.length > 0 && html`<p class="news" data-key="cancelled">${icon('cancelled')}<span>Cancelled: ${all.slice(0, 2).map(cancelledWords)}${all.length > 2 && `And ${all.length - 2} more, see the evening's list.`}</span><button data-key="away" data-do="away" data-marks="${marks}" aria-label="Put away the notice about who cancelled">Put away</button></p>`;
+}
+export function news(evening, { message, lost, away = new Set() }) {
   return html`${lost && html`<p class="news stop" data-key="lost">${icon('decide')}<span><b>${lost.offline ? 'No connection.' : 'The app has a problem.'}</b> This is how it was at ${evening.now.time}, and it may have changed. We keep trying.</span></p>`}
     ${message && html`<p class="news ${message.problem ? 'stop' : message.calls && 'calls'}" data-key="message">${icon(message.problem || message.calls ? 'decide' : 'seated')}<span>${message.name && html`<b>${message.name}:</b> `}${message.text}</span></p>`}
-    ${evening.bookings.filter(one => one.can.undo).map(one => html`<p class="news" data-key="given${one.id}">${icon('given')}<span><b>${one.name}:</b> ${one.tablesText} ${plural(one.tables, 'was', 'were')} given away. Nobody has ${plural(one.tables, 'it', 'them')} yet.</span><button data-key="undo-top:${one.id}" data-do="undo" data-id="${one.id}" aria-label="Undo: ${one.name}">Undo</button></p>`)}`;
+    ${evening.bookings.filter(one => one.can.undo).map(one => html`<p class="news" data-key="given${one.id}">${icon('given')}<span><b>${one.name}:</b> ${one.tablesText} ${plural(one.tables, 'was', 'were')} given away. Nobody has ${plural(one.tables, 'it', 'them')} yet.</span><button data-key="undo-top:${one.id}" data-do="undo" data-id="${one.id}" aria-label="Undo: ${one.name}">Undo</button></p>`)}${cancelledNotice(evening, away)}`;
 }
 
 // ONE BOOKING
@@ -120,6 +130,18 @@ function card(evening, one, ui) {
     ${says(one) && html`<p data-key="says">${says(one)}</p>`}${taken(evening, one) && html`<p data-key="taken">${taken(evening, one)}</p>`}${!open && one.note && one.state === 'asked' && html`<p data-key="note">${icon('note')} ${one.note}</p>`}${wouldFit(evening, one)}
     ${open ? opened(evening, one, ui, more) : html`${near}${apart}`}</article>`;
 }
+// Who at the door would fit at this table, and nowhere else now.
+function whoWaits(evening, one) {
+  const who = evening.door.filter(other => one.wouldFit.includes(other.id)).map(other => `${other.name}, ${people(other.people)}`);
+  return who.length === 1 ? `${who[0]} at the door, would fit there.` : `At the door, each of these would fit there: ${who.join('; ')}.`;
+}
+const leftApart = one => one.can.left && html`<div class="apart" data-key="apart"><button data-key="left-needed:${one.id}" data-do="left" data-id="${one.id}">They've left: ${one.name}</button></div>`;
+// Somebody sits longer than planned while people wait who would fit there. Only for the host to know: the guests are told nothing (TIME-1).
+function overdueCard(evening, one, ui) {
+  return html`<article class="need is-late-line ${ui.fresh.has(`overdue:${one.id}`) && 'fresh'}" data-key="n${one.id}">
+    <div class="first"><div><h3 class="name">${one.name} is still at ${one.tablesText}</h3><p class="num">${people(one.people)}, planned until ${one.until}.</p></div></div>
+    <p class="soft strong" data-key="wouldfit">${icon('door')} ${whoWaits(evening, one)}</p>${leftApart(one)}</article>`;
+}
 // Somebody sits longer than planned, and the next party is near.
 function neededCard(evening, one, ui) {
   const next = findBooking(evening, one.next.id), here = next && next.state !== 'booked';
@@ -127,7 +149,7 @@ function neededCard(evening, one, ui) {
     <div class="first"><div><h3 class="name">${capital(one.tablesText)} ${plural(one.tables, 'is', 'are')} needed ${here ? 'now' : `at ${one.next.time}`}</h3>
       <p class="num">${one.name}, ${people(one.people)}, still there. Planned until ${one.until}.${next && html`<br>Next: ${next.name}, ${people(next.people)}, at ${next.time}.${next.can.move && !next.moveTo.length && ' No other table is free for them.'}`}</p></div></div>
     ${next?.can.move && next.moveTo.length > 0 && html`<div class="acts" data-key="near"><button data-key="move-next:${next.id}" data-do="move-next" data-id="${next.id}">Move ${next.name}</button></div>`}
-    ${one.can.left && html`<div class="apart" data-key="apart"><button data-key="left-needed:${one.id}" data-do="left" data-id="${one.id}">They've left: ${one.name}</button></div>`}</article>`;
+    ${one.wouldFit.length > 0 && html`<p class="soft strong" data-key="wouldfit">${icon('door')} ${whoWaits(evening, one)}</p>`}${leftApart(one)}</article>`;
 }
 function doorEntry(one, ui) {
   const [spot, ...more] = one.fits, showMore = ui.others === one.id;
@@ -140,9 +162,9 @@ function doorEntry(one, ui) {
     ${showMore && more.length > 0 && html`<div class="choices" data-key="others">${more.map(choice => seat(choice, capital(choice.text), ''))}</div>`}`;
 }
 export function needs(evening, ui) {
-  const { first, needed, seats, questions, keys } = needsYou(evening), waiting = evening.door.filter(one => !one.can.seat);
+  const { first, needed, seats, overdue, questions, keys } = needsYou(evening), waiting = evening.door.filter(one => !one.can.seat);
   return html`${keys.length + first.length > 0 && html`<div class="needs" data-key="needs">${first.map(one => card(evening, one, ui))}${needed.map(one => neededCard(evening, one, ui))}
-      ${seats.map(one => html`<article class="need ${ui.fresh.has(`seat:${one.id}`) && 'fresh'}" data-key="d${one.id}">${doorEntry(one, ui)}</article>`)}${questions.map(one => card(evening, one, ui))}</div>`}
+      ${seats.map(one => html`<article class="need ${ui.fresh.has(`seat:${one.id}`) && 'fresh'}" data-key="d${one.id}">${doorEntry(one, ui)}</article>`)}${overdue.map(one => overdueCard(evening, one, ui))}${questions.map(one => card(evening, one, ui))}</div>`}
     ${waiting.length > 0 && html`<div class="door" data-key="door"><h2>${icon('door')} Waiting at the door</h2>${waiting.map(one => html`<article data-key="d${one.id}">${doorEntry(one, ui)}</article>`)}</div>`}`;
 }
 
@@ -154,12 +176,15 @@ function line(evening, one, ui) {
         ${one.state === 'seated' && html`<span class="${one.pastPlanned && 'warn'}">${one.pastPlanned ? 'planned until' : 'until'} ${one.until}</span>`} ${one.windowPromise === 'broken' && html`<span>was promised the window</span>`} ${one.note && html`<span>${icon('note')} Note</span>`} ${says(one)} ${taken(evening, one)}</span></button>
     ${quick}${open && html`<div class="more" data-key="more">${opened(evening, one, ui)}</div>`}</article>`;
 }
+const cancelledLine = one => html`<article class="line cancelled" data-key="c${one.id}"><p class="who"><b class="num">${one.time}</b> <span class="name">${one.name}</span>
+      <span class="num">${chip({ ...one, state: 'cancelled' })} <span>${people(one.people)}</span>${one.freed && html` <span>${capital(one.freed)} became free</span>`}</span></p></article>`;
+const inEvening = one => (minuteOf(one.time) + 1440 - 300) % 1440;      // after midnight it's still the same evening, until 05:00
 export function list(evening, ui) {
   const { first } = needsYou(evening), left = evening.bookings.filter(one => one.state === 'left');
   const rest = evening.bookings.filter(one => !first.includes(one) && one.state !== 'asked' && !(one.state === 'given' && one.atDoor) && (one.state !== 'left' || ui.finished || ui.open === one.id));
   return html`${!evening.open && html`<p class="tell" data-key="closed">Closed today.</p>`}
     ${left.length > 0 && html`<button class="plain" data-key="finished" data-do="finished" aria-expanded="${String(ui.finished)}">${ui.finished ? 'Hide' : 'Show'} ${count(left.length, 'table')} that finished earlier</button>`}
-    ${rest.map(one => line(evening, one, ui))}${evening.open && evening.bookings.length === 0 && html`<p class="soft" data-key="nobody">Nobody has booked for tonight yet.</p>`}`;
+    ${[...rest.map(one => ({ one, piece: line(evening, one, ui) })), ...evening.cancelled.map(one => ({ one, piece: cancelledLine(one) }))].sort((a, b) => inEvening(a.one) - inEvening(b.one)).map(({ piece }) => piece)}${evening.open && evening.bookings.length + evening.cancelled.length === 0 && html`<p class="soft" data-key="nobody">Nobody has booked for tonight yet.</p>`}`;
 }
 
 // THE ROOM (BK-4, the made-up one): where each table stands, in percent: from the left, from the top, how wide

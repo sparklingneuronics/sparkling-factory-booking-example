@@ -121,3 +121,42 @@ test('an empty evening and a closed one say so', async t => {
   const app = await openApp(t, '18:00'); assert.match(drawn(await app.evening()), /Nobody has booked for tonight yet/); assert.deepEqual(needing(await app.evening()), []);
   app.setTime('18:00', '2026-12-21'); assert.match(drawn(await app.evening()), /Closed today/);
 });
+test('a cancellation stays with the host: who, when, how many, which table, at the top until it\'s put away, and in the evening\'s list', async t => {
+  const { app, evening, link } = await friday(t, '20:16'), lucas = named(evening, 'Lucas'), nadia = named(evening, 'Nadia'), news = (of: any, away: string[] = []) => parts.news(of, { message: null, lost: null, away: new Set(away) }).text;
+  assert.deepEqual(evening.cancelled, []); assert.ok(!news(evening).includes('Cancelled'));
+  const before = needing(evening); await app.send('POST', `/api/bookings/${link('Lucas')}/cancel`, {});
+  const after = await app.evening(), [one] = after.cancelled;
+  assert.deepEqual({ ...one, mark: '' }, { id: lucas.id, name: 'Lucas Fontaine', people: 2, time: '21:30', freed: lucas.tablesText, mark: '' });
+  assert.match(news(after), new RegExp(`Cancelled: <b>Lucas Fontaine</b>, 21:30, 2 people\\. T${lucas.tablesText.slice(1)} became free\\.`)); assert.ok(!news(after, [one.mark]).includes('Cancelled'));
+  const list = parts.list(after, ui()).text; assert.match(list, new RegExp(`data-key="c${lucas.id}"[^]*Lucas Fontaine[^]*Cancelled</span>`));
+  assert.ok(list.indexOf('Sofia') < list.indexOf('Lucas'), 'in order of time'); assert.deepEqual(needing(after), before);
+
+  app.setTime('20:17'); await app.send('POST', `/api/bookings/${link('Nadia')}/cancel`, {});
+  const both = await app.evening(); assert.deepEqual(both.cancelled.map((of: any) => of.id), [nadia.id, lucas.id], 'the latest first');
+  assert.equal(news(both).match(/class="news/g)!.length, 1, 'one notice for all'); assert.match(news(both, [one.mark]), /Nadia Petrova/); assert.ok(!news(both, [one.mark]).includes('Lucas'));
+  await app.send('POST', `/api/bookings/${link('Sofia')}/cancel`, {}); assert.match(news(await app.evening()), /And 1 more, see the evening&#39;s list/);
+  app.setTime('12:00', '2026-12-19'); assert.deepEqual((await app.evening()).cancelled, [], 'only tonight\'s');
+});
+test('a cancelled booking whose time was over frees no table, and what its guest typed isn\'t run', async t => {
+  const app = await openApp(t, '12:00'), { link } = await app.book({ time: '17:30', name: '<img src=x>' });
+  app.setTime('19:05'); await app.send('POST', `/api/bookings/${link}/cancel`, {});
+  const evening = await app.evening(), text = drawn(evening) + parts.news(evening, { message: null, lost: null }).text;
+  assert.equal(evening.cancelled[0].freed, null); assert.ok(!text.includes('became free') && !text.includes('<img') && !text.includes('Nobody has booked')); assert.equal(text.match(/&lt;img/g)!.length, 2);
+});
+test('somebody sits past their time and people at the door would fit there: that needs the host, with "They\'ve left" apart', async t => {
+  const { app, evening } = await friday(t, '20:29'), { id } = named(evening, 'William'), { id: daniel } = named(evening, 'Daniel');
+  await app.act(daniel, 'keep'); await app.door(5, 'Tomasz Nowak');
+  assert.ok(!needing(await app.evening()).includes('overdue'), 'not before their time is over');
+  app.setTime('20:30'); const now = await app.evening(), text = parts.needs(now, ui()).text, card = text.split('<article').find((part: string) => part.includes(`data-key="n${id}"`))!;
+  assert.ok(needing(now).includes('overdue'));
+  for (const words of ['William Ashdown is still at table 10', '6 people, planned until 20:30', 'Priya Raman, 4 people', 'Tomasz Nowak, 5 people']) assert.ok(card?.includes(words), words);
+  assert.match(card, /<div class="apart"[^>]*><button[^>]*data-do="left"/); assert.ok(!/\b(must|have to|too long)\b/i.test(card)); await onlyWhatsPossible(app);
+  await app.act(id, 'left'); const after = await app.evening(); assert.ok(!needing(after).includes('overdue')); assert.ok(needing(after).includes('seat'));
+});
+test('past their time, but nobody waits, or who waits is too many for that table: nothing needs the host', async t => {
+  const app = await openApp(t, '17:30'), { id } = await app.book({ time: '17:30' }); app.block([2, 3, 4, 5, 6, 7, 8, 9, 10].filter(table => !app.tablesOf(id).includes(table)).concat(app.tablesOf(id).includes(1) ? [] : [1]), '19:00');
+  await app.act(id, 'arrived'); app.setTime('19:05');
+  assert.ok((await app.seen(id)).pastPlanned); assert.deepEqual(needing(await app.evening()), []);
+  await app.door(6); assert.ok(!needing(await app.evening()).includes('overdue'));
+  await app.door(2, 'Two More'); assert.deepEqual(needing(await app.evening()), ['overdue']);
+});
