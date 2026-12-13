@@ -10,16 +10,22 @@
   <script type="module" src="/guest/book.js"></script>
 </head>
 <body class="guest">
-  <main class="page">
-    <p class="brand">The Restaurant</p>
-    <form class="box" id="form" novalidate>
-      <h1>Book a table</h1>
-      <div id="choices" class="stack"></div>
-      <label>Name<input name="name" autocomplete="name" maxlength="80" required></label>
-      <label>Phone number<input name="phone" type="tel" autocomplete="tel" maxlength="30" required></label>
-      <label>Anything we should know? (you can leave this empty)<textarea name="note" rows="2" maxlength="300"></textarea></label>
-      <div id="summary" class="stack" aria-live="polite"></div>
-      <button class="main" id="book">Book table</button>
+  <header class="front"><img src="/guest/room.svg" alt=""><div><p class="brand">The Restaurant</p><p id="more"></p></div></header>
+  <main>
+    <p id="said" class="heard" role="status"></p>
+    <form class="page" id="form" novalidate>
+      <section class="box">
+        <h1>Book a table</h1>
+        <div id="choices" class="parts" tabindex="-1"><p class="soft">One moment...</p></div>
+      </section>
+      <section class="box" id="details" hidden>
+        <h2>Your details</h2>
+        <div><label>Name<input id="name" name="name" autocomplete="name" maxlength="80" required aria-describedby="name-wrong"></label><p id="name-wrong" class="wrong" hidden></p></div>
+        <div><label>Phone number<input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="30" required aria-describedby="phone-wrong"></label><p id="phone-wrong" class="wrong" hidden></p></div>
+        <div><label>Anything we should know? (you can leave this empty)<textarea id="note" name="note" rows="2" maxlength="300" aria-describedby="note-wrong"></textarea></label><p id="note-wrong" class="wrong" hidden></p></div>
+        <div id="summary" class="parts" tabindex="-1"></div>
+        <button class="main" id="book">Book table</button>
+      </section>
     </form>
   </main>
 </body>
