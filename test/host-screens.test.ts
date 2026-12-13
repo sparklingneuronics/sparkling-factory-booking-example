@@ -16,7 +16,7 @@ async function friday(t: TestContext, time: string, made = '20:10') {
   const app = await openApp(t, time), links = busyEvening(app.db, made);
   return { app, evening: await app.evening(), link: (name: string) => links.find(one => one.name.startsWith(name))!.link };
 }
-const ACTIONS = { arrived: 'arrived', keep: 'keep', give: 'give', undo: 'undo', here: 'here', left: 'left', answer: 'yes', move: 'choose' };
+const ACTIONS = { arrived: 'arrived', keep: 'keep', give: 'give', undo: 'undo', here: 'here', left: 'left', yes: 'yes', move: 'choose' };
 // Opens every booking in turn and compares the buttons with what the server allows.
 async function onlyWhatsPossible(app: App) {
   const evening = await app.evening();
@@ -39,6 +39,17 @@ test('a booking shows the buttons that the server allows, and no others, the who
   await late.app.act(named(late.evening, 'Ivan').id, 'keep'); await onlyWhatsPossible(late.app);
   await late.app.act(id, 'give'); await onlyWhatsPossible(late.app);
   await late.app.act(id, 'here'); await onlyWhatsPossible(late.app);
+});
+test('near the end of the time they booked: the button names the real end, then the page says "time over" and offers only what is left', async t => {
+  const app = await openApp(t, '12:00'), { id } = await app.book({ time: '17:30' }), eight = await app.book({ name: 'Mateo Silva', people: 8, time: '17:30' });
+  const at = async (time: string) => { app.setTime(time); await onlyWhatsPossible(app); const evening = await app.evening(); return { evening, text: drawn(evening) + parts.room(evening, ui()).text }; };
+  assert.match((await at('18:50')).text, />Keep 10 more minutes</);
+  const short = (await at('18:55')).text; assert.match(short, />Keep until 19:00</); assert.ok(!short.includes('more minutes'));
+  const { evening, text } = await at('19:05');
+  assert.match(text, /Time over<\/span>/); assert.ok(!text.includes('95 min late')); assert.ok(!keys(evening).includes(`keep:${id}`));
+  assert.ok(!parts.needsYou(evening).keys.some((one: any) => /95 minutes late/.test(one.text)));
+  assert.ok(keys(evening).includes(`yes:${eight.id}`));
+  const late = keys((await at('20:05')).evening); assert.ok(late.includes(`no:${eight.id}`)); assert.ok(!late.includes(`yes:${eight.id}`));
 });
 test('what can\'t be taken back, and "Give away", stand apart from the other buttons and never in a closed row', async t => {
   const { evening } = await friday(t, '20:16'), [ivan, maya, mateo] = ['Ivan', 'Maya', 'Mateo'].map(name => named(evening, name));

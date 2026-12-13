@@ -19,7 +19,7 @@ export const capital = text => text[0].toUpperCase() + text.slice(1);
 const plural = (tables, one, more) => (tables.length > 1 ? more : one);
 const firstName = one => one.name.split(' ')[0];
 const WORDS = {
-  booked: () => 'Booked', due: () => 'Due now', late: one => `${one.minutesLate} min late`, kept: one => `Kept until ${one.heldUntil}`, decide: one => `${one.minutesLate} min late: decide`,
+  booked: () => 'Booked', due: () => 'Due now', late: one => `${one.minutesLate} min late`, kept: one => `Kept until ${one.heldUntil}`, decide: one => (one.timeOver ? 'Time over' : `${one.minutesLate} min late: decide`),
   seated: () => 'Seated', asked: () => 'Waits for your answer', left: () => 'Left', given: () => 'Table given away',
 };
 const chip = one => html`<span class="chip is-${one.state}">${icon(one.state)}${WORDS[one.state](one)}</span>`;
@@ -35,7 +35,7 @@ export function needsYou(evening) {
   const needed = evening.bookings.filter(one => one.pastPlanned && one.next?.near);
   const seats = evening.door.filter(one => one.can.seat);
   const keys = [
-    ...first.filter(one => one.state === 'decide').map(one => ({ key: `decide:${one.id}`, text: `${one.name} is ${one.minutesLate} minutes late. You decide.` })),
+    ...first.filter(one => one.state === 'decide').map(one => ({ key: `decide:${one.id}`, text: one.timeOver ? `${one.name} didn't come, and the time is over.` : `${one.name} is ${one.minutesLate} minutes late. You decide.` })),
     ...needed.map(one => ({ key: `needed:${one.id}`, text: `${capital(one.tablesText)} ${plural(one.tables, 'is', 'are')} needed for ${one.next.time}, and ${one.name} is still there.` })),
     ...seats.map(one => ({ key: `seat:${one.id}`, text: `${capital(one.fits[0].text)} ${plural(one.fits[0].tables, 'is', 'are')} free for ${one.name}, at the door.` })),
     ...evening.questions.map(one => ({ key: `asked:${one.id}`, text: `${one.name} asks for a table for ${one.people}${one.day === evening.evening ? ' tonight' : ` on ${dayName(one.day)}`}, at ${one.time}.` })),
@@ -58,10 +58,14 @@ export function news(evening, { message, lost }) {
 const says = one => one.saysLate && ['booked', 'due', 'late', 'kept', 'decide'].includes(one.state) && html`<span>${icon('says')} Says ${one.saysLate.minutes} min late, about ${one.saysLate.about}</span>`;
 const taken = (evening, one) => { const who = one.stillTakenBy && findBooking(evening, one.stillTakenBy.id); return who && html`<span class="warn">${icon('late')} ${who.name} still at ${one.tablesText}</span>`; };
 
+// "Keep" gives less than usual when their booked time ends sooner. Then the button says until when.
+const minuteOf = time => { const [hour, minute] = time.split(':').map(Number); return hour * 60 + minute; };
+const keepLabel = ({ now, keepMinutes }, { keepUntil }) => ((minuteOf(keepUntil) - minuteOf(now.time) + 1440) % 1440 < keepMinutes ? `Keep until ${keepUntil}` : `Keep ${keepMinutes} more minutes`);
+
 // Only what the server says is possible. What can't be taken back with one tap, or takes something from somebody, stands apart on its own row.
 function buttons(evening, one, more = null) {
   const { can } = one;
-  const near = [can.answer && act('yes', one, 'Say yes', 'main'), can.arrived && act('arrived', one, 'Arrived', 'main'), can.keep && act('keep', one, `Keep ${evening.keepMinutes} more minutes`), can.undo && act('undo', one, 'Undo'), can.here && act('here', one, "They're here now", can.undo ? '' : 'main'), more];
+  const near = [can.yes && act('yes', one, 'Say yes', 'main'), can.arrived && act('arrived', one, 'Arrived', 'main'), can.keep && act('keep', one, keepLabel(evening, one)), can.undo && act('undo', one, 'Undo'), can.here && act('here', one, "They're here now", can.undo ? '' : 'main'), more];
   const apart = [can.answer && act('no', one, 'Say no'), can.give && act('give', one, 'Give away'), can.left && act('left', one, "They've left")];
   return { near: near.some(Boolean) && html`<div class="acts" data-key="near">${near}</div>`, apart: apart.some(Boolean) && html`<div class="apart" data-key="apart">${apart}</div>` };
 }
@@ -173,7 +177,7 @@ export function roomPlan(evening, ui) {
   }
   return drawn;
 }
-const SHORT = { booked: one => `at ${one.time}`, decide: one => `${one.minutesLate} min late`, asked: one => `Asks, ${one.time}`, kept: one => `Kept to ${one.heldUntil}`, seated: one => (one.pastPlanned ? (one.next?.near ? `Next ${one.next.time}` : `Past ${one.until}`) : `until ${one.until}`) };
+const SHORT = { booked: one => `at ${one.time}`, decide: one => (one.timeOver ? 'Time over' : `${one.minutesLate} min late`), asked: one => `Asks, ${one.time}`, kept: one => `Kept to ${one.heldUntil}`, seated: one => (one.pastPlanned ? (one.next?.near ? `Next ${one.next.time}` : `Past ${one.until}`) : `until ${one.until}`) };
 export function room(evening, ui) {
   const mine = findBooking(evening, ui.open), seatsOf = tables => tables.reduce((sum, id) => sum + evening.tables.find(one => one.id === id).seats, 0);
   return html`<i class="glass"></i><span class="pane">The window</span>${roomPlan(evening, ui).map(({ tables, one, choice }) => {
