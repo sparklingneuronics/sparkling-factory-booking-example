@@ -78,3 +78,16 @@ test('no sentence says that anybody has to leave (TIME-1)', () => {
     assert.ok(title && label && !/\b(leave|must|have to|undefined|null)\b/i.test(`${title} ${text} ${label}`), state);
   }
 });
+test('"Copy link" where the browser has no clipboard: the link is marked, and the page says to copy it by hand', async t => {
+  // Just enough of a page for booking.js. No answer comes from the server here.
+  const parts = new Map<string, any>(), part = (id: string) => { if (!parts.has(id)) parts.set(id, { hidden: true, textContent: id, taps: [], addEventListener(_: string, work: () => unknown) { this.taps.push(work); }, contains: () => false }); return parts.get(id); };
+  let marked: unknown;
+  const page = { document: { getElementById: part, querySelector: () => null, addEventListener() {}, hidden: true, activeElement: null }, location: { pathname: '/b/abc', host: '192.168.1.20:8500', origin: 'http://192.168.1.20:8500' }, navigator: {}, getSelection: () => ({ selectAllChildren: (one: unknown) => { marked = one; } }) };
+  const before = Object.keys(page).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+  t.after(() => { for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete (globalThis as any)[name]; });
+  for (const [name, value] of Object.entries(page)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  await web('booking.js');
+  await part('copy').taps[0]();
+  assert.equal(part('by-hand').hidden, false); assert.equal(marked, part('link')); assert.equal(part('link').textContent, '192.168.1.20:8500/b/abc');
+  await new Promise(done => setTimeout(done, 150));        // the words for VoiceOver come a moment later
+});

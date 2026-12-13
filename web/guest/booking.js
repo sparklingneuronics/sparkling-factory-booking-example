@@ -95,7 +95,7 @@ box.addEventListener('click', event => {
 });
 $('link').textContent = location.host + location.pathname;
 $('copy').addEventListener('click', async () => {
-  const done = await navigator.clipboard.writeText(location.origin + location.pathname).then(() => true, () => false);
+  const done = await (async () => navigator.clipboard.writeText(location.origin + location.pathname))().then(() => true, () => false);      // at a plain http address there's no clipboard at all: that's a "no" too
   $('by-hand').hidden = done;
   if (!done) { getSelection().selectAllChildren($('link')); return say($('by-hand').textContent); }
   $('copy').textContent = 'Copied'; say('The link is copied.');
