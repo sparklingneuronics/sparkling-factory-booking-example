@@ -1,7 +1,7 @@
 // The web server: turns a request into one call of the rules, and checks who's asking. What each address expects and answers is in docs/api.md.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { addAtDoor, book, cancel, findByLink, hostAct, hostActions, sayLate, type Context, type HostAction } from './rules.ts';
+import { addAtDoor, book, cancel, findByLink, findByRequest, hostAct, hostActions, sayLate, type Booking, type Context, type HostAction } from './rules.ts';
 import { eveningView, guestView, timesView } from './views.ts';
 import { SignIn } from './sign-in.ts';
 import { Refusal } from './refusal.ts';
@@ -54,9 +54,11 @@ export function createApp({ db, clock, port, addresses = addressesFrom(undefined
     }
   };
 
+  const booked = (one: Booking) => ({ link: one.link, page: `/b/${one.link}`, ...guestView(context, one) });
   const routes = Object.entries<(ask: Ask) => Answer | Promise<Answer>>({
     'GET /api/times': ({ query }) => ({ body: timesView(context, /^\d{1,3}$/.test(query.get('people') ?? '') ? Number(query.get('people')) : null) }),
-    'POST /api/bookings': ({ input }) => { const one = book(context, input); return { status: 201, body: { link: one.link, page: `/b/${one.link}`, ...guestView(context, one) } }; },
+    'POST /api/bookings': ({ input }) => ({ status: 201, body: booked(book(context, input)) }),
+    'POST /api/bookings/sent': ({ input }) => ({ body: booked(findByRequest(db, input.requestId)) }),
     'GET /api/bookings/:link': ({ params: [link] }) => ({ body: guestView(context, findByLink(db, link!)) }),
     'POST /api/bookings/:link/late': ({ params: [link], input }) => ({ body: guestView(context, sayLate(context, link!, input.minutes)) }),
     'POST /api/bookings/:link/cancel': ({ params: [link] }) => ({ body: guestView(context, cancel(context, link!)) }),

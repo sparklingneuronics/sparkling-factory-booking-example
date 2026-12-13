@@ -44,3 +44,65 @@ test('back to the page as it was left: the free times are asked again at once, a
   net.slow = () => ({}); net.fails = 'offline'; await page.restored(); assert.deepEqual(can(), []); assert.match(says(page), /We can't ask what's free just now/);
   net.fails = ''; answers(); await page.settled(); await page.restored(); assert.deepEqual(can(), ['20:30', '21:00', '21:30']); assert.doesNotMatch(says(page), /ask/i);
 });
+
+// 5. THE ANSWER GETS LOST, and the page is loaded anew
+test('a booking whose answer got lost is found when the app is opened again, and another table is booked only when the guest says so', async t => {
+  const app = await openApp(t), { open, net } = phone(t, app), page = await open('/');
+  net.slow = method => ({ lost: method === 'POST' }); await page.book('20:00'); assert.match(says(page), /We don't know if your booking arrived/); net.slow = () => ({});
+  for (let reload = 0; reload < 2; reload++) {
+    const again = await open('/'); assert.match(again.mine(), /^Your booking Booked Friday 18 December, 20:00/); assert.match(says(again), ARRIVED);
+    for (let tap = 0; tap < 2; tap++) { assert.equal(await again.book('20:00'), ''); assert.match(says(again), ARRIVED); assert.equal(bookings(app).length, 1); }
+    if (reload) { await again.tap('form', { set: 'time', value: '21:00' }); again.part('form').requestSubmit = again.submit; await again.tap('form', { set: 'another' }); await again.settled(); }
+  }
+  assert.equal(bookings(app).length, 2); assert.doesNotMatch(says(await open('/')), ARRIVED);
+});
+/** A page that sent a booking for 20:00 on Friday and never got an answer. `arrives()` brings it to the restaurant afterwards. */
+async function lostTry(t: Parameters<typeof openApp>[0]) {
+  const app = await openApp(t), mine = phone(t, app), sends = mine.net, page = await mine.open('/');
+  sends.fails = 'offline'; await page.book('20:00'); sends.fails = '';
+  const { id, attempt } = JSON.parse(mine.kept.get('booking-try')!) as { id: string; attempt: number };
+  return { app, ...mine, id, arrives: () => app.tryBook({ requestId: id, attempt, note: 'An older note' }) };
+}
+test('until the answer is known the browser keeps the id of the try and nothing else; after a booking, or a plain "no", not even that', async t => {
+  const { app, open, kept } = await lostTry(t); assert.match(kept.get('booking-try')!, /^\{"id":"[0-9a-f]{32}","attempt":1\}$/);
+  const page = await open('/'), opened = await page.book('20:00'); assert.match(opened, /^\/b\//); assert.deepEqual([...kept.values()], [JSON.stringify([opened.slice(3)])]);
+  const next = await open('/'); app.block([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], '21:30'); await next.book('21:30'); assert.deepEqual([...kept.keys()], ['booking-links']);
+  await next.submit(); assert.match(says(next), /Please choose one of the times/); assert.deepEqual([...kept.keys()], ['booking-links']);
+});
+test('a try that arrives only after the page was loaded anew is still the same booking, with what was typed last', async t => {
+  const { app, open, arrives } = await lostTry(t), page = await open('/'); assert.equal(page.mine(), '');
+  await page.book('20:00'); assert.equal((await arrives()).status, 201);
+  assert.deepEqual(bookings(app).map(({ note, attempt }) => [note, attempt]), [['No nuts', 2]]);
+});
+test('the same for another table: the guest is asked, and the note on the first booking stays', async t => {
+  const { app, open, arrives } = await lostTry(t), page = await open('/'); await arrives();
+  await page.book('21:00'); assert.match(says(page), ARRIVED); assert.match(says(page), /Book this one as well/);
+  assert.deepEqual(bookings(app).map(one => one.note), ['An older note']);
+});
+test('it took the last table, after the page was loaded anew: nobody was faster', async t => {
+  const { app, open, arrives, net } = await lostTry(t); app.block([1, 2, 3, 4, 5, 6, 7, 8, 9], '20:00', '21:30');
+  const page = await open('/'); await page.tap('form', { set: 'time', value: '20:00' }); await arrives();
+  net.slow = (_, path) => ({ lost: path.endsWith('/sent') }); await page.comeBack(); assert.doesNotMatch(says(page), /faster/);
+  net.slow = () => ({}); await page.comeBack(); assert.match(says(page), ARRIVED); assert.doesNotMatch(says(page), /faster/);
+});
+test('whoever has opened the booking that was found isn\'t asked again, and a group of 8 that got its "no" isn\'t either', async t => {
+  const { app, open, arrives, kept } = await lostTry(t), { link } = (await arrives()).body;
+  await open('/'); await open(`/b/${link}`); assert.deepEqual([...kept.keys()], ['booking-links']);
+  const page = await open('/'); assert.doesNotMatch(says(page), /first try/); assert.match(await page.book('21:00'), /^\/b\//); assert.equal(bookings(app).length, 2);
+  const eight = await app.book({ people: 8, day: '2026-12-19' }); await app.act(eight.id, 'no');
+  kept.set('booking-try', JSON.stringify({ id: (app.db.prepare('SELECT request_id FROM bookings WHERE id = ?').get(eight.id) as any).request_id, attempt: 1 }));
+  const last = await open('/'); assert.match(last.mine(), /we can&#39;t seat you then/); assert.doesNotMatch(says(last), /first try/); assert.equal(kept.has('booking-try'), false);
+});
+test('a storage that\'s blocked or spoilt stops no booking', async t => {
+  const app = await openApp(t), { open, storage, kept } = phone(t, app);
+  for (const spoilt of ['{', 'null', '7', '[]', '{"id":"x","attempt":1}', `{"id":"${'a'.repeat(32)}","attempt":-1}`]) { kept.set('booking-try', spoilt); assert.match(await (await open('/')).book('20:00'), /^\/b\//, spoilt); kept.clear(); }
+  storage.fails = 'blocked'; assert.match(await (await open('/')).book('18:00'), /^\/b\//);
+});
+test('asking for a booking by its requestId tells nothing to whoever guesses, and nothing about people at the door', async t => {
+  const app = await openApp(t), wants = app.wants(), booked = (await app.send('POST', '/api/bookings', wants)).body, sent = (requestId: unknown) => app.send('POST', '/api/bookings/sent', { requestId });
+  const found = await sent(wants.requestId); assert.equal(found.status, 200); assert.deepEqual(found.body, booked);
+  await app.door(2); const { request_id: door } = app.db.prepare("SELECT request_id FROM bookings WHERE kind = 'door'").get() as { request_id: string };
+  for (const id of ['0'.repeat(32), door]) { const no = await sent(id); assert.deepEqual([no.status, no.body.error.code, Object.keys(no.body)], [404, 'not_found', ['error']]); }
+  for (const id of [undefined, '%', 7, '', [wants.requestId]]) assert.equal((await sent(id)).status, 400);
+  assert.equal((await app.send('GET', '/api/bookings/sent')).status, 404); assert.equal(bookings(app)[0]!.attempt, 1);
+});

@@ -208,6 +208,13 @@ export function findByLink(db: DatabaseSync, link: string): Booking {
   if (!one) throw new Refusal(404, 'not_found', "We can't find this booking. Please check the link.", { phone: settings.phone });
   return one;
 }
+// For a page that sent a booking and never learned the answer. The requestId is as hard to guess as the link, and only the browser that made it knows it.
+export function findByRequest(db: DatabaseSync, requestId: unknown): Booking {
+  check({ requestId: badRequestId(requestId) });
+  const one = load(db, "kind = 'guest' AND request_id = ?", requestId as string)[0];
+  if (!one) throw new Refusal(404, 'not_found', 'No booking has arrived with this requestId.');
+  return one;
+}
 function guestChange(context: Context, link: string, work: (one: Booking, moment: Moment) => void): Booking {
   return change(context, moment => {
     const one = findByLink(moment.db, link);

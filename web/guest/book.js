@@ -23,9 +23,11 @@ async function load() {
   const asked = chosen.people, before = tries, answer = await get(`/api/times?people=${asked}`).catch(error => {
     away = `${trouble(error)} We keep trying.${free ? ' What you typed stays here.' : ''}`;
   });
+  const first = answer ? await booking.recall() : {};      // after the times: if it's their own booking that made one full, it's found here
+  if (first.arrived) foundFirst(first.arrived);
   if (answer && asked === chosen.people && before === tries) {     // otherwise the guest has changed the number or tapped "Book table" meanwhile: "full" may be their own booking, and a newer answer comes
     free = answer; away = ''; old = false;
-    const now = booking.unsure() && !ours ? null : tidy(free, chosen, ours);      // the same when the answer to their booking got lost
+    const now = (booking.unsure() || first.unsure) && !ours ? null : tidy(free, chosen, ours);      // the same when the answer to their booking got lost
     ours = false;
     if (now) { lost = now; say(now.text); }
   }
@@ -137,14 +139,23 @@ function booked(page, { day, time, people: many }) {
   opens = page; chosen.time = chosen.wish = '';
   problem = html`<p class="tell"><b>${text}</b></p>`; say(text);
 }
+/** A booking that a page before this one sent, and whose answer got lost. It's told before anything can be booked. @param {any} answer */
+function foundFirst(answer) {
+  remember(answer.link); ours = true; showMine();
+  if (telling(answer).off) return booking.startAgain();    // it's over, or got its "no": it stands above the form for as long as it matters
+  arrived = true; tellFirst(answer);
+}
+function tellFirst({ page, booking: { day, time, people: many, state } }, another = null) {
+  tell(`Your first try did arrive: ${dayName(day)}, ${time}, ${people(many)}. Nothing else is ${state === 'asked' ? 'asked for' : 'booked'}.`, html`<p>To change it, cancel it on its own page first, then book again.</p>
+    <a class="button" href="${page}">See that booking</a>${another}`);
+}
+function tell(text, more = null) { problem = html`<div class="tell stop stack"><p><b>${text}</b></p>${more}</div>`; say(text); }
 /** Says why there's no booking page yet. @param {any} result what sending.js answered @param {any} input */
 function refused({ unsure, arrived: earlier, refused: no }, input) {
-  const tell = (text, more = null) => { problem = html`<div class="tell stop stack"><p><b>${text}</b></p>${more}</div>`; say(text); };
   if (unsure) return tell(`${trouble(unsure)} We don't know if your booking arrived. Please tap "${buttonFor(input.people)}" again in a moment: it can't be booked twice. What you typed stays here.`);
   if (earlier) {                                           // and the guest has chosen another table since
-    const { day, time, people: many, state } = earlier.booking; arrived = true;
-    return tell(`Your first try did arrive: ${dayName(day)}, ${time}, ${people(many)}. Nothing else is ${state === 'asked' ? 'asked for' : 'booked'}.`, html`<p>To change it, cancel it on its own page first, then book again.</p>
-      <a class="button" href="${earlier.page}">See that booking</a><button type="button" id="another" data-set="another">Book this one as well</button>`);
+    arrived = true;
+    return tellFirst(earlier, html`<button type="button" id="another" data-set="another">Book this one as well</button>`);
   }
   if (no.error.fields) { wrong = no.error.fields; return; }
   return load().then(() => { if (!lost) tell(no.message, no.error.phone && html`<p>Please ${callUs(no.error.phone)}.</p>`); });      // somebody was faster: load() says what was lost, and what's still free

@@ -4,6 +4,7 @@ import { $, find, html, tapped } from '../shared/html.js';
 import { dayName, people } from '../shared/words.js';
 import { forget, past, remember, unknown } from './mine.js';
 import { callUs, chip, say, trouble, update } from './parts.js';
+import { seen } from './sending.js';
 import { tableWords, telling } from './telling.js';
 
 const link = location.pathname.split('/')[2], address = `/api/bookings/${link}`, box = $('booking');
@@ -57,6 +58,7 @@ function accept(got, number, words) {
   newest = number;
   const before = answer && news(), was = away;
   answer = got; away = ''; show();
+  seen(link);
   const found = past(got) ? forget(link) : remember(link);
   $('found').hidden = !found; $('not-found').hidden = !!found;
   if (words || (before && before !== news())) say(words ?? news()); else if (was) say('The connection is back.');

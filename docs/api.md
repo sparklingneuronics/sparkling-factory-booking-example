@@ -134,6 +134,10 @@ Everything for the booking page: the seven days with their times, for this many 
 
 `free` lists what's still possible on that day, like `times` above: `[{ "time": "20:30", "any": true, "window": true, "heldUntil": "20:45", "yoursUntil": "22:30" }]`. It can be empty.
 
+## POST /api/bookings/sent
+
+`{ "requestId": "5f0c6a0e9b1d4c3a8e7f60718293a4b5" }`: has this try arrived? For a page that was closed before it learned the answer; `web/guest/sending.js` keeps the `requestId` in the browser until then. 200 with the same as the 201 above, and nothing is changed. 404 `not_found` if no guest's booking came of it (yet: it may still be on its way, so go on with the same `requestId`). Whoever knows a `requestId` gets the link, so it's a secret like the link: never in an address, never in a log.
+
 ## GET /api/bookings/&lt;link&gt;
 
 Everything for the booking page. Ask every few seconds: there are no texts and no e-mails, so news arrives only here.

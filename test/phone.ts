@@ -16,6 +16,7 @@ export function phone(t: TestContext, app: App) {
   const store = {
     getItem: (key: string) => { if (storage.fails === 'blocked') throw new Error('SecurityError'); return kept.get(key) ?? null; },
     setItem: (key: string, value: string) => { if (storage.fails) throw new Error('QuotaExceededError'); kept.set(key, value); },
+    removeItem: (key: string) => { if (storage.fails === 'blocked') throw new Error('SecurityError'); kept.delete(key); },
   };
   const fetch = async (path: string, { method, body }: { method: string; body?: string }) => {
     pending++;
