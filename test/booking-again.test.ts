@@ -95,9 +95,17 @@ test('the start page shows what still matters, by date, in the booking page\'s w
   const page = await open('/'); assert.match(page.mine(), /You&#39;re here Friday 18 December, 18:00/);
   app.setTime('20:15'); await app.act(gone[2]!.id, 'left'); await app.act(given.id, 'give'); app.setTime('21:12');
   await page.comeBack();                                   // left open: coming back brings the newest
-  assert.equal(page.mine(), 'Your bookings Not held Friday 18 December, 20:00 2 people Your table is no longer held. Open Expected Friday 18 December, 21:00 4 people Open Waiting Saturday 19 December, 20:00 8 people Open Booked Sunday 20 December, 18:00 2 people Open');
-  assert.deepEqual(page.opens(), [given, late, asked, sunday].map(one => `/b/${one.link}`));
+  assert.equal(page.mine(), 'Your bookings Not held Friday 18 December, 20:00 2 people Your table is no longer held. Open Expected Friday 18 December, 21:00 4 people Open Not booked Saturday 19 December, 20:00 8 people Sorry, we can&#39;t seat you then. Open Waiting Saturday 19 December, 20:00 8 people Open Booked Sunday 20 December, 18:00 2 people Open');
+  assert.deepEqual(page.opens(), [given, late, gone[1]!, asked, sunday].map(one => `/b/${one.link}`));
   assert.doesNotMatch(page.part('mine').innerHTML, /Maya|Lindgren|07700|nuts/);
+});
+test('a group of 8 that got a "no" reads it on the start page until that evening is past; one they took back themselves stays hidden', async t => {
+  const app = await openApp(t), { open, stored } = phone(t, app), no = await app.book({ people: 8 }), back = await app.book({ people: 8, day: '2026-12-19' });
+  for (const { link } of [no, back]) await open(`/b/${link}`);
+  await app.act(no.id, 'no'); await app.send('POST', `/api/bookings/${back.link}/cancel`, {});
+  app.setTime('23:50'); const page = await open('/');
+  assert.equal(page.mine(), 'Your booking Not booked Friday 18 December, 20:00 8 people Sorry, we can&#39;t seat you then. Open'); assert.deepEqual(page.opens(), [`/b/${no.link}`]);
+  app.setTime('12:00', '2026-12-19'); await page.comeBack(); assert.equal(page.mine(), ''); assert.equal(stored().includes(no.link), false);
 });
 test('a link is forgotten when there\'s no such booking, or when its evening is past', async t => {
   const app = await openApp(t), { open, kept, stored } = phone(t, app), given = await app.book(), never = await app.book({ time: '20:30' }), stays = await app.book({ time: '21:30' }), next = await app.book({ day: '2026-12-19' });

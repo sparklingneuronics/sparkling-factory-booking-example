@@ -13,8 +13,8 @@ A guest who opens the app again finds their booking. Branch `booking-again`, fro
 
 ## Decided here
 
-- Shown is exactly what `telling()` calls `keep`, "news may still come": `asked`, `booked`, `due`, `late`, `kept`, `decide`, `seated`, and until midnight `given` and a `decide` whose time is over. Those last two also get the booking page's title, because the word alone ("Not held") says too little.
-- Forgotten is what isn't `keep` any more once its day is past, so a table where people still sit after midnight stays. A cancelled or declined one is kept but not shown until then.
+- Shown is what `telling()` calls `keep`, "news may still come": `asked`, `booked`, `due`, `late`, `kept`, `decide`, `seated`, and until midnight `given` and a `decide` whose time is over. Also `declined`, until midnight: we send no messages, so a group of 8 has no other way to learn of the "no" (added after the first report; the brief had said otherwise). Those last three also get the booking page's title, because the word alone ("Not held") says too little.
+- Forgotten is what isn't `keep` any more once its day is past, so a table where people still sit after midnight stays. A cancelled one is kept but not shown until then.
 - A 404 forgets only with the code `not_found`: a tunnel or proxy that's down also answers 404.
 - "In this browser", not "on this phone": a link opened inside a messaging app, or another browser on the same phone, has a storage of its own.
 - Where the browser refuses to keep the link, the booking page says "Keep this page, or copy its link" instead.
@@ -26,5 +26,5 @@ A guest who opens the app again finds their booking. Branch `booking-again`, fro
 
 ## Open
 
-- A declined group of 8 finds nothing on the start page, as ordered: the "no" is only on the booking's own page.
+- A group of 8 that nobody answered before its time was over (`asked` with `timeOver`) isn't shown: the "nobody answered" is only on the booking's own page.
 - An answer that got lost, and then the page closed: the browser never learned the link.
