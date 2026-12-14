@@ -164,9 +164,9 @@ test('a new page that can\'t ask yet whether an earlier try arrived shows the fr
 });
 
 // THE DATA FILE
-test('a data file from before is refused with a clear sentence and left exactly as it was', t => {
+test('a data file of a version that isn\'t known is refused with a clear sentence and left exactly as it was', t => {
   const folder = mkdtempSync(join(tmpdir(), 'rb-')), file = join(folder, 'restaurant.db'); t.after(() => rmSync(folder, { recursive: true }));
-  const old = createDatabase(file); old.exec("DROP TABLE marks; INSERT INTO host (id, password) VALUES (1, 'x'); PRAGMA user_version = 2"); old.close();
-  const before = readFileSync(file); assert.throws(() => openDatabase(file), /from another version of the app/); assert.ok(readFileSync(file).equals(before));
+  const old = createDatabase(file); old.exec("DROP TABLE marks; INSERT INTO host (id, password) VALUES (1, 'x'); PRAGMA user_version = 1"); old.close();
+  const before = readFileSync(file); assert.throws(() => openDatabase(file), /has version 1, and this app needs version 3/); assert.ok(readFileSync(file).equals(before));
   const again = new DatabaseSync(file); assert.deepEqual({ ...again.prepare('SELECT password FROM host').get() }, { password: 'x' }); again.close();
 });

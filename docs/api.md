@@ -303,6 +303,6 @@ Who comes on one of the `days`, only to look at (DAYS-1). Ask it every few secon
 
 # To try it
 
-`npm run db:new -- --evening` makes a busy Friday as it stands at 20:10 and says how to start the app at that moment; `--evening 19:52` takes another time, from 10:00 to 23:30. The host's password is then in `data/host-password.txt`, the made-up guests' links in `data/guest-links.txt`. Each start begins at the pretended time again, while the bookings stay as you left them: for a fresh evening `npm run db:drop` and `npm run db:new -- --evening`.
+`npm run db:new -- --evening` makes a busy Friday as it stands at 20:10 and says how to start the app at that moment; `--evening 19:52` takes another time, from 10:00 to 23:30. The host's password is then in `data/host-password.txt`, the made-up guests' links in `data/guest-links.txt`. Each start begins at the pretended time again, while the bookings stay as you left them: for a fresh evening `npm run db:drop` and `npm run db:new -- --evening`. `db:drop` is only for made-up evenings. A data file of the version before needs nothing: the app brings it up to date when it starts, and leaves a copy of it beside it.
 
 At 20:10 Ivan's seven (who said they're late) and Daniel's four are late, and from 20:15 the host decides; Priya's four wait at the door and fit only there; Hugo's two sit longer than planned at table 2, which Sofia has at 20:30; Elena's eight got their yes; Mateo asks for eight on Saturday. `--evening 16:40`: Elena still waits for her answer.

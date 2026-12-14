@@ -35,3 +35,18 @@ The host looks at the coming evenings, read only (DAYS-1), without losing sight 
 ## Open
 
 - If a weekday is closed later in `src/settings.ts`, bookings made for it before can't be looked at: the day is closed in the row.
+
+# The two repairs after the independent review
+
+| What | Where |
+|---|---|
+| Undo of "Arrived" only until the party's planned end | `why.undo` in `src/rules.ts` |
+| A data file of version 2 is brought to version 3 at the start, after a copy | `bringUpToDate`, `copyOf` in `src/database.ts` |
+| Tests | `test/night-host.test.ts`, `test/upgrade.test.ts` |
+
+- **The hole:** after the planned end a booking that hasn't "arrived" holds no table, and "Arrived" is refused then. So Undo freed a table with people at it, and nothing could put it right. What `journal/night-host.md` says about this under "Open" is over. The other three Undos don't have it: "They've left" puts the party back at the table, and "Give away" and "No" are about people who don't sit anywhere; both end with the planned time already. The random trial now checks after every Undo of "Arrived" that "Arrived" is possible again.
+- **The copy** is `restaurant-before-version-3.db` beside the data file, then `-2`, `-3`: never over an older one. It's made while the right to write is held, so it has everything up to the change, also when the old app is still running. It's called `.part` until it's whole, checked and on the disk.
+- Other versions are refused after only reading them. SQLite may leave an empty `-wal` and a `-shm` beside such a file; the file itself isn't touched.
+- The tests make their old files with the code of commit 6867946, out of git: in a copy of the project without its history they fail.
+- **To go back to the old version:** stop the app, put the copy in the place of `restaurant.db` (and remove its `-wal` and `-shm`). What was booked after the upgrade is only in the newer file.
+- **Open:** the copies hold guests' names and phone numbers, and nothing removes them: the owner decides when. The file is brought up to date before the app finds out whether its port is free; an old app that's still running goes on working with it, but can't be started again with that file.
