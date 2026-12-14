@@ -155,7 +155,7 @@ test('"They\'re here now" names no table that somebody else has waited longer fo
 });
 
 // A RANDOM TRIAL of the rules: guests, the host and slips in any order, for a whole evening and into the next one.
-test('thousands of random steps with every Undo: never two parties at one table, and what is taken back is as it was', () => {
+test('thousands of random steps with every Undo: never two parties at one table, and what is taken back is as it was', t => {
   let seed = 20261214; const random = (below: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor((seed / 2 ** 32) * below); }, pick = <T>(list: readonly T[]) => list[random(list.length)]!;
   const done: Record<string, number> = {}; let steps = 0, restored = 0, refused = 0, told = 0;
   for (let evening = 0; evening < 12; evening++) {
@@ -199,6 +199,7 @@ test('thousands of random steps with every Undo: never two parties at one table,
     }
     db.close();
   }
+  t.diagnostic(JSON.stringify({ steps, restored, refused, told, done }));
   for (const what of ['arrived', 'left', 'no', 'give']) assert.ok(done[`undo ${what}`]! > 20, `undo ${what}: ${done[`undo ${what}`]}`);
   assert.ok(steps >= 4000 && restored > 200 && refused > 200 && told > 50, JSON.stringify({ steps, restored, refused, told, done }));
 });
