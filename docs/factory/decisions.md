@@ -6,11 +6,16 @@ Every decision has a code, which is never used twice. The owner's words stay wor
 
 | Code | Question | Recommended | Asked on |
 |---|---|---|---|
+| PHONE-1 | Can the host enter and cancel bookings for guests who call? | yes, as the next job | 2026-12-14 |
 
 ## Index
 
 | Code | Question | Decision | Who | Date |
 |---|---|---|---|---|
+| MRG-5 | Merge the night's work into `main`? | yes, `night-days` at af0aead; settles MRG-4 too | the owner himself | 2026-12-14 |
+| GUARD-1, GUARD-2, SLIP-1, DOOR-1, DAYS-1, DATA-1 | Six decisions of the night, with their reasons in `docs/factory/nights/2026-12-14.md` | see there | main chat, in the owner's place | 2026-12-14 |
+| MRG-3 | Merge "guests find their booking again" into `main`? | yes; the owner ran it by hand, 6867946 | owner | 2026-12-14 |
+| BACK-1 | Does a guest find their booking again after closing the page? | yes, it has to be there when they open the app again | owner | 2026-12-14 |
 | MRG-2 | Merge the first version into `main`? | yes, `booking-last` at d6347cc | owner | 2026-12-14 |
 | ADDR-1 | Can the owner open the app on a phone through an address of their own? | yes, extra addresses in an environment variable, everything else stays protected | owner | 2026-12-13 |
 | PACE-1 | How many rounds of checks and fixes? | one; the rest goes on a list | owner | 2026-12-13 |
@@ -27,6 +32,24 @@ Every decision has a code, which is never used twice. The owner's words stay wor
 | BK-1 | Is a booking confirmed at once, or does the host accept it first? | (c) at once up to 7 guests, the host accepts 8 or more | owner | 2026-12-13 |
 
 ## Decisions
+
+**Who answered (noted 2026-12-14).** In the chat up to the night of 2026-12-14, every answer logged here as "by the owner" was given by the owner's assistant. The owner's own words are "Start the dark mode for the booking."; the conditions for that night, in `docs/factory/nights/2026-12-14.md`, are the assistant's again.
+
+## MRG-5: merge the night's work into `main`?
+**Background.** The question named branch `night-days`, tip af0aead, 40 files, no conflicts, 213 tests passed; it contains `booking-faster` (MRG-4). It also said that the fixes made after the checks were tested only by their builder, and that no real iPhone or Safari was tried.
+**Decided: yes, by the owner himself, 2026-12-14:** "MRG-5 (a), the owner himself: yes, merge night-days (af0aead) into main, and he will put it on his phone. He knows the bookings he tried on his phone will be gone, because it starts with a fresh evening."
+With it: the records in `docs/factory/` are committed with this merge; a conflict in the records keeps both sides, a conflict in the app's code stops the merge; the tests run once on `main`; the clean-up deletes no copy of the app the owner was given to try, and no folder with a `data/` folder.
+Ops' merge was refused by the permission check, so the owner ran it by hand: 063ca47.
+
+## MRG-3: merge "guests find their booking again" into `main`?
+**Background.** Branch `booking-again`, tip b4c0cf6, 9 files, 115 tests passed. The owner was given the command, because agents' merges are refused by the permission check.
+**Decided: yes, by the owner, 2026-12-14:** "done, works."
+Merge commit 6867946, run by the owner.
+
+## BACK-1: does a guest find their booking again after closing the page?
+**Background.** The owner booked a table, closed the page, opened the app again and found nothing. The booking was saved, but only its own link leads to it.
+**Decided: yes, by the owner, 2026-12-14:** "i closed the page on my phone and opened the app again, nothing there. guests will do that all the time. fix it"
+Main chat's reading: the phone's browser remembers the link, and the start page shows the booking without name or phone number. No search by name or phone, because that would show bookings to strangers.
 
 ## MRG-2: merge the first version into `main`?
 **Background.** The question named branch `booking-last`, tip d6347cc, 61 files (the app, its tests and its notes), 108 tests passed, no conflicts. It also said that the address setting and the last fixes were checked by their builders only, that no real iPhone, Safari or tunnel was tried, and that it isn't ready for real guests.
