@@ -30,10 +30,23 @@
 .news > span { padding-block: 5px; }
 .news button { flex: none; margin-left: auto; }
 
+/* the days: tonight, and the ones that can only be looked at */
+.days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 14px 24px 0; }
+.days:empty { display: none; }
+.days button { padding: 5px 8px; font-size: 15px; line-height: 1.3; }
+.days small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); }
+.days [aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.host .page:has(> .other:not([hidden])) { grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }      /* never shorter than the window, so that the row of days stays under the finger */
+.other > .headline { position: sticky; top: var(--top, 0px); z-index: 2; margin: -18px -16px 0; padding: 14px 16px 10px; background: var(--card); border-radius: var(--r) var(--r) 0 0; border-bottom: 1px solid var(--line); }
+#back .chip { margin-left: 6px; }
+@media (min-width: 800px) { #back .chip { display: none; } }        /* the button at the top, always in sight there, says it already */
+.other .line.opened { scroll-margin-top: calc(var(--top, 0px) + 80px); }
+
 /* the room beside the list */
 .host .page { grid-template-columns: minmax(340px, 42%) minmax(0, 1fr); gap: 18px; padding: 18px 24px; align-items: start; }
 .host .map { grid-column: 1; grid-row: 1; position: sticky; top: calc(var(--top, 100px) + 14px); gap: 12px; }
-.host .list { grid-column: 2; grid-row: 1; gap: 18px; overflow-anchor: none; }
+.host .list { grid-column: 2; grid-row: 1; gap: 18px; overflow-anchor: none; scroll-margin-top: calc(var(--top, 0px) + 14px); }
+.host .other { overflow-anchor: none; }
 .headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .headline h2:focus { outline: none; }
 .headline button { min-height: 40px; font-size: 14px; }
@@ -114,6 +127,7 @@
   .slot { position: sticky; top: 0; z-index: 5; padding: 6px 12px 0; }
   .slot:empty, .slot:not(:has(.news)) { display: none; }
   .news { box-shadow: 0 2px 8px #0003; }
+  .days { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 12px 12px 0; }
   .host .page { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
   .host :is(.map, .list) { grid-column: 1; grid-row: auto; position: static; }
   .line.opened, .need.opened { scroll-margin-top: 70px; }

@@ -23,6 +23,7 @@
     <div class="slot" id="news"></div>
   </div>
   <p class="hush" id="aloud" role="status"></p>
+  <nav class="days" id="days" aria-label="The days that guests can book"></nav>
   <main class="page">
     <div class="box list" id="list">
       <div class="headline"><h2 id="needs-title" tabindex="-1">One moment...</h2><button id="add" aria-expanded="false" aria-controls="adding" hidden>Add people at the door</button></div>
@@ -35,7 +36,12 @@
       <div class="stack-wide" id="needs"></div>
       <section aria-labelledby="evening-title"><h2 id="evening-title">The evening</h2><div class="rows" id="evening"></div></section>
     </div>
-    <section class="box map" aria-labelledby="room-title"><div class="headline"><h2 id="room-title">The room</h2><p class="soft num" id="room-time"></p></div><div class="room" id="room"></div><div class="legend" id="legend" aria-label="What the colours mean" role="group"></div></section>
+    <section class="box map" id="map" aria-labelledby="room-title"><div class="headline"><h2 id="room-title">The room</h2><p class="soft num" id="room-time"></p></div><div class="room" id="room"></div><div class="legend" id="legend" aria-label="What the colours mean" role="group"></div></section>
+    <section class="box other" id="other" aria-labelledby="other-title" hidden>
+      <div class="headline"><h2 id="other-title" tabindex="-1"></h2><button id="back" data-do="tonight"></button></div>
+      <p id="other-words"></p>
+      <div class="rows" id="other-list"></div>
+    </section>
   </main>
 </body>
 </html>
