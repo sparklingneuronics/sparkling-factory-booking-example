@@ -189,6 +189,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 ```json
 {
   "now": { "day": "2026-12-18", "time": "20:16" }, "pretendTime": false, "restaurant": "The Restaurant", "evening": "2026-12-18", "open": true,
+  "days": [{ "day": "2026-12-18", "open": true, "guests": 69 }, { "day": "2026-12-19", "open": true, "guests": 0 }, { "day": "2026-12-21", "open": false, "guests": 0 }],
   "sums": { "guests": 69, "seated": 23, "toCome": 19, "late": 2, "waitingForAnswer": 1 },
   "limits": { "people": 8, "name": 80 }, "keepMinutes": 10,
   "tables": [{ "id": 2, "seats": 2, "byWindow": true, "sitting": 9, "next": 14 }, { "id": 5, "seats": 4, "byWindow": false, "sitting": null, "next": 17 }],
@@ -216,6 +217,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `pretendTime`: true in practice. **The host's page must say so plainly**, as the first version does.
 - `evening`: the day this evening began. After midnight `now.day` is the next one, until 05:00.
 - `open`: false on Mondays. `sums.late` counts tables (`late`, `kept`, `decide`), the first three count people, without those whose time is over (`timeOver`).
+- `days`: tonight, and then every day that guests can book, with the number of guests booked for it, counted as in `sums.guests`: groups that still wait for an answer aren't in it. Seven days; between midnight and 05:00 it's eight, because tonight is still the evening before. What's on one of them: the next call.
 - `tables`: `sitting` is the booking that sits there now, `next` the next one that has it tonight; both may be `null`.
 - `bookings`: tonight's, by time: `asked`, `booked`, `due`, `late`, `kept`, `decide`, `seated`, `left`, `given`. Cancelled and declined ones aren't there.
 - `cancelled`: who cancelled for tonight, or took back a question for tonight, the latest first. They stay there for the evening. `freed` is the table that became free for the booked time (who sits there longer than planned may still be there), `null` if their time was over already; somebody else may have it by now. `mark` is different for every cancellation: the browser remembers by it which notices the host has put away, the server doesn't know.
@@ -240,6 +242,25 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `behind`: `null`, or the id of somebody who has waited longer and is named the table that would fit. Then offer them `nextFree`, and say why; seating them now is still possible.
 - `nextFree`: when they're offered nothing now, the next table and its time, as planned; `null` if nobody can say.
 - `bookedFor`: `"20:00"` for guests whose table was given away, who came after all. They're in `bookings` too, as `given`.
+
+## GET /api/host/days/2026-12-19
+
+Who comes on one of the `days`, only to look at (DAYS-1). Ask it every few seconds too while it's on the screen, besides the evening.
+
+```json
+{
+  "now": { "day": "2026-12-18", "time": "20:16" }, "evening": "2026-12-19", "sums": { "guests": 4, "waitingForAnswer": 1 },
+  "bookings": [
+    { "id": 24, "kind": "guest", "state": "booked", "name": "Maya Lindgren", "phone": "07700 900142", "note": "No nuts", "people": 4, "day": "2026-12-19", "time": "20:00",
+      "minutesLate": 0, "heldUntil": "20:15", "kept": false, "timeOver": false, "saysLate": null, "tables": [4], "tablesText": "table 4", "byWindow": true, "from": "20:00", "until": "22:00",
+      "wish": "window", "windowPromise": "kept", "moved": false, "cameAt": null, "leftAt": null, "atDoor": false }
+  ],
+  "cancelled": []
+}
+```
+
+- `evening` is the day that was asked for. `bookings` by time and `cancelled` are as in the evening's answer, but a booking has only what can be read: no `can`, no `moveTo`, nothing to tap. Questions from groups of 8 are among them, as `asked`; their yes and no stays with the evening's `questions`.
+- 409: `closed` (a Monday), `past`, `too_far` (after the last day that guests can book). 400 `invalid`: not a day. At 05:00 the day after becomes tonight, and the one before is `past`.
 
 ## What the host does
 

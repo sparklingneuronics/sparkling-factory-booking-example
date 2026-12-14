@@ -2,7 +2,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { addAtDoor, book, cancel, findByLink, findByRequest, hostAct, hostActions, sayLate, type Booking, type Context, type HostAction } from './rules.ts';
-import { eveningView, guestView, timesView } from './views.ts';
+import { dayView, eveningView, guestView, timesView } from './views.ts';
 import { SignIn } from './sign-in.ts';
 import { Refusal } from './refusal.ts';
 
@@ -69,6 +69,7 @@ export function createApp({ db, clock, port, addresses = addressesFrom(undefined
     },
     'POST /api/host/sign-out': ({ token, address }) => { signIn.signOut(token); return { body: { signedIn: false }, cookies: [cookie(SESSION, '', 0, address)] }; },          // the mark stays
     'GET /api/host/evening': () => ({ body: eveningView(context) }),
+    'GET /api/host/days/:day': ({ params: [day] }) => ({ body: dayView(context, day) }),
     'POST /api/host/door': ({ input }) => hostAnswer(() => addAtDoor(context, input), 201),
     'POST /api/host/bookings/:id/:action': ({ params: [id, action], input }) => {
       if (!Object.hasOwn(hostActions, action!) || !/^\d{1,12}$/.test(id!)) throw notFound();
