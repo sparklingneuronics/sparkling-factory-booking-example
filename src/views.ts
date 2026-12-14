@@ -88,13 +88,22 @@ export function eveningView(context: Context) {
     arrived: !why.arrived(one, room), keep: !why.keep(one, room), give: !why.give(one, room), undo: !why.undo(one, room), here: !why.here(one, room) && one.door_since === null,
     left: !why.left(one, room), move: !why.move(one, room), answer: !why.answer(one, room), yes: !why.yes(one, room),
   });
+  // Why a slip can't be taken back any more, for the host: with the name of who has the table now. `null` if it can be, or if there never was anything to take back.
+  const noUndo = (one: Booking) => {
+    const refusal = ['given', 'seated', 'left'].includes(one.status) ? why.undo(one, room) : null;
+    if (refusal?.code === 'time_over') return 'their time is over';
+    if (refusal?.code !== 'table_taken') return null;
+    const others = room.holds.filter(hold => hold.booking !== one.id && one.tables.includes(hold.table)), who = (one.status === 'left' && others.find(hold => hold.sitting)) || others.find(hold => hold.from < one.until && hold.planned > one.from);
+    if (!who) return `somebody else has ${tablesText(one.tables)} now`;
+    return `${load(db, 'id = ?', who.booking)[0]!.name} has ${tablesText([who.table])} ${who.from > now ? `from ${timeOf(who.from)}` : 'now'}`;
+  };
   const bookingView = (one: Booking) => {
     const read = toRead(one, now, room), { state } = read, seated = state === 'seated', expected = COMING.includes(state);
     const next = seated ? room.nextAt(one.tables, one.from, one.id) : undefined;
     const sitting = expected && !timeOver(one, now) && one.start_min - now <= settings.host.nextIsNear ? room.whoSitsAt(one.tables, one.id) : undefined;
     return {
       ...read, keepUntil: why.keep(one, room) ? null : timeOf(keptUntil(one, now)),
-      can: can(one), moveTo: movesFor(one, room).map(spot => ({ ...spotView(spot, one.from, one.id), breaksPromise: promisedWindow(one) && !room.byWindow(spot) })),
+      can: can(one), noUndo: noUndo(one), moveTo: movesFor(one, room).map(spot => ({ ...spotView(spot, one.from, one.id), breaksPromise: promisedWindow(one) && !room.byWindow(spot) })),
       pastPlanned: seated && now >= one.until,
       next: next ? { id: next.booking, time: timeOf(next.from), near: next.from - now <= settings.host.nextIsNear } : null,
       stillTakenBy: sitting ? { id: sitting.booking } : null,

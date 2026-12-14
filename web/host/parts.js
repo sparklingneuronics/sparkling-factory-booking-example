@@ -31,6 +31,7 @@ const act = (action, one, label, kind = '') => html`<button data-key="${action}:
 
 // What Undo takes back, by how the booking stands now. The server is told, so that a second tap never takes back the step before it too.
 const UNDOES = { given: ['give', 'Undo'], seated: ['arrived', 'Undo "Arrived"'], left: ['left', 'Undo "They\'ve left"'], declined: ['no', 'Undo'] };
+const WAS = { given: '"Give away"', seated: '"Arrived"', left: '"They\'ve left"' };
 const undo = (one, label = UNDOES[one.state][1], key = 'undo') => html`<button data-key="${key}:${one.id}" data-do="undo" data-id="${one.id}" data-what="${UNDOES[one.state][0]}" aria-label="${label}: ${one.name}">${label}</button>`;
 const givenAway = one => one.state === 'given' && one.can.undo;
 
@@ -65,16 +66,17 @@ function freed(evening, one) {
 }
 const cancelledWords = (evening, one) => html`<b>${one.name}</b>, ${one.time}, ${people(one.people)}.${one.freed && ` ${freed(evening, one)}.`} `;
 export const cancelledNews = (evening, away) => evening.cancelled.filter(one => !away.has(one.mark));
-function cancelledNotice(evening, away, day) {
+// `short` when there's another notice: the top has room for one line of them, and the evening's list says the rest.
+function cancelledNotice(evening, away, day, short) {
   const all = cancelledNews(evening, away), marks = all.map(one => one.mark).join();
-  return all.length > 0 && html`<p class="news" data-key="cancelled">${icon('cancelled')}<span>Cancelled${day && ' tonight'}: ${all.slice(0, 2).map(one => cancelledWords(evening, one))}${all.length > 2 && `And ${all.length - 2} more, see the evening's list.`}</span><button data-key="away" data-do="away" data-marks="${marks}" aria-label="Put away the notice about who cancelled">Put away</button></p>`;
+  return all.length > 0 && html`<p class="news ${short && 'short'}" data-key="cancelled">${icon('cancelled')}<span>Cancelled${day && ' tonight'}: ${short ? (all.length > 1 ? html`<b>${all.length} bookings</b>` : html`<b>${all[0].name}</b>, ${all[0].time}`) : html`${all.slice(0, 2).map(one => cancelledWords(evening, one))}${all.length > 2 && `And ${all.length - 2} more, see the evening's list.`}`}</span><button data-key="away" data-do="away" data-marks="${marks}" aria-label="Put away the notice about who cancelled">Put away</button></p>`;
 }
 // `message.undo` is what the host has just done, { id, what }: its Undo stands beside the words for as long as it's possible. `day` is the other day that's open, if one is: then the notices say that they're about tonight.
 export function news(evening, { message, lost, away = new Set(), day = null }) {
-  const slip = message?.undo && findBooking(evening, message.undo.id), back = slip?.can.undo && UNDOES[slip.state][0] === message.undo.what;
-  return html`${lost && html`<p class="news stop" data-key="lost">${icon('decide')}<span><b>${lost.offline ? 'No connection.' : 'The app has a problem.'}</b> This is how it was at ${evening.now.time}, and it may have changed. We keep trying.</span></p>`}
+  const slip = message?.undo && findBooking(evening, message.undo.id), back = slip?.can.undo && UNDOES[slip.state][0] === message.undo.what, given = evening.bookings.filter(givenAway);
+  return html`${lost && html`<p class="news stop" data-key="lost">${icon('decide')}<span><b>${lost.offline ? 'No connection.' : 'The app has a problem.'}</b> This is how it was at ${evening.now.time}, and it may have changed. We keep trying.</span></p>`}${cancelledNotice(evening, away, day, !!(lost || message || given.length))}
     ${message && html`<p class="news ${message.problem ? 'stop' : message.calls && 'calls'}" data-key="message">${icon(message.problem || message.calls ? 'decide' : 'seated')}<span>${message.name && html`<b>${message.name}:</b> `}${message.text}</span>${back && undo(slip, 'Undo', 'undo-top')}</p>`}
-    ${evening.bookings.filter(givenAway).map(one => html`<p class="news" data-key="given${one.id}">${icon('given')}<span><b>${day && 'Tonight, '}${one.name}:</b> ${one.tablesText} ${plural(one.tables, 'was', 'were')} given away. Nobody has ${plural(one.tables, 'it', 'them')} yet.</span>${undo(one, 'Undo', 'undo-top')}</p>`)}${cancelledNotice(evening, away, day)}`;
+    ${given.map(one => html`<p class="news" data-key="given${one.id}">${icon('given')}<span><b>${day && 'Tonight, '}${one.name}:</b> ${one.tablesText} ${plural(one.tables, 'was', 'were')} given away. Nobody has ${plural(one.tables, 'it', 'them')} yet.</span>${undo(one, 'Undo', 'undo-top')}</p>`)}`;
 }
 
 // ONE BOOKING
@@ -127,7 +129,7 @@ function facts(evening, one) {
 const wouldFit = (evening, one, where) => one.wouldFit.length > 0 && html`<p class="soft strong" data-key="wouldfit">${icon('door')} ${whoWaits(evening, one, where)}</p>`;
 function opened(evening, one, ui, more) {
   const { near, apart } = buttons(evening, one, more), choosing = ui.move && one.can.move;
-  return html`${choosing ? moving(one, ui.move) : near}${facts(evening, one)}
+  return html`${choosing ? moving(one, ui.move) : near}${one.noUndo && html`<p class="soft" data-key="noundo">${WAS[one.state]} can't be taken back: ${one.noUndo}.</p>`}${facts(evening, one)}
     ${!choosing && one.can.move && html`<div data-key="move"><button data-key="choose" data-do="choose">Move to another table</button></div>`}${!choosing && apart}`;
 }
 

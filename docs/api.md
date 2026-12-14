@@ -231,6 +231,7 @@ Everything for the host's screen. Ask every few seconds. Two of the bookings, sh
 - `tables`, `from`, `until`: what they have, or had last when `left` or `given`. `until` is the planned end.
 - `windowPromise`: `"kept"`, `"broken"` (moved away), or `null` (nothing was promised).
 - `can`: which of the actions below are possible now. `answer` stands for `yes` and `no`; with `timeOver` only `no` is left, and `can.yes` is false. `undo` is about how it stands now: see "Taking back" below.
+- `noUndo`: why something that could be taken back before can't be any more, for the host to read: `"Priya Raman has table 10 now"`, `"Nora Vance has table 9 from 20:30"` or `"their time is over"`. `null` while `can.undo` is true, and when there was never anything to take back. A "no" whose Undo is over isn't in the answer at all (`declined`).
 - `moveTo`: the tables free for their whole time, the smallest first: `{ "tables": [9], "text": "table 9", "seats": 6, "byWindow": false, "freeUntil": null, "breaksPromise": true }`. `freeUntil: null`: for the rest of the evening. `breaksPromise`: this one needs the host's "Move anyway".
 - `pastPlanned`: they still sit there after the planned end. `next.near`: the next party comes within 15 minutes, or should sit there already: warn the host.
 - `stillTakenBy`: `{ "id": 9 }` when this party comes within 15 minutes, or is here, and somebody still sits at their table. Offer "They've left" on that one, or move this one.

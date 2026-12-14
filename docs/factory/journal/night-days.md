@@ -50,3 +50,10 @@ The host looks at the coming evenings, read only (DAYS-1), without losing sight 
 - The tests make their old files with the code of commit 6867946, out of git: in a copy of the project without its history they fail.
 - **To go back to the old version:** stop the app, put the copy in the place of `restaurant.db` (and remove its `-wal` and `-shm`). What was booked after the upgrade is only in the newer file.
 - **Open:** the copies hold guests' names and phone numbers, and nothing removes them: the owner decides when. The file is brought up to date before the app finds out whether its port is free; an old app that's still running goes on working with it, but can't be started again with that file.
+
+# The last two repairs, from the try-out
+
+- **Why an Undo isn't there any more:** `noUndo` in the evening's answer (`src/views.ts`), one line in the opened booking (`opened` in `web/host/parts.js`), for "Arrived", "They've left" and "Give away". The name of who has the table now comes from the host's view, never from a refusal's `message`. A "No" has no row to open once its Undo is over; if its card was open just then, the message at the top says why it went.
+- **The notices:** the bar at the top grew with a second notice, and the page was scrolled along by `holdStill`, so the days slid behind it. Now it has one line for them and never grows: they stand side by side, and their words are cut off after two lines, never the buttons. When there's another notice, the one about who cancelled is short; the evening's list has the rest. It stands first, so that an Undo beside it doesn't move when it comes.
+- **On a phone** the notices are at the bottom of the window, over the page: at the top each one covered something or pushed it away. The page ends with room for them. A button that comes out from under a notice doesn't send anything for half a second (`cleared` in `watchButtons`).
+- **Open:** with three notices on a laptop the words get short ("tables 5 and 6 were given awa..."); the card below says it in full.

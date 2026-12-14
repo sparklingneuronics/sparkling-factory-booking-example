@@ -34,7 +34,7 @@ const SETTLED = 500;                                       // ms: somebody who t
 
 // The page stays where the host is: what's being typed, under the pointer, in use or open stays where it is on the screen, whatever comes or goes above it. What to hold is chosen in still.js.
 function holdStill(work) {
-  const body = $(other.day ? 'other' : 'list'), busy = performance.now() - hand.moved < 5000 || openKey() !== null || body.contains(document.activeElement), line = Math.max(0, ...['top', 'news'].map(id => $(id).getBoundingClientRect().bottom)) + 8;
+  const body = $(other.day ? 'other' : 'list'), busy = performance.now() - hand.moved < 5000 || openKey() !== null || body.contains(document.activeElement), line = Math.max(0, $('top').getBoundingClientRect().bottom) + 8;
   const focused = /** @type {any} */ (document.activeElement), point = document.elementFromPoint(hand.x, hand.y), under = point?.closest('main article, #adding'), button = under && point.closest('button[data-key]'), used = focused?.closest('main article, #adding'), typing = focused?.matches('input') && used;
   const place = (/** @type {any} */ one) => { const { top, bottom } = one.getBoundingClientRect(); return { one, key: one.dataset.key, top, inSight: bottom > line && top < innerHeight }; };
   const places = (/** @type {any[]} */ list) => (busy || scroller().scrollTop > 0 ? list.filter(Boolean).map(place).filter(one => one.inSight) : []);
@@ -52,13 +52,15 @@ function holdStill(work) {
     to.focus({ preventScroll: true });
   }
 }
-// Remembers which buttons have come to another place.
+// Remembers which buttons have come to another place, or out from under a message.
 function watchButtons(work) {
+  const over = $('news').getBoundingClientRect();
   const before = new Map([...document.querySelectorAll('button')].map(one => [one, { marks: one.dataset.marks, top: one.getBoundingClientRect().top, left: one.getBoundingClientRect().left }]));
   work();
+  const cleared = $('news').getBoundingClientRect().height < over.height;
   for (const one of document.querySelectorAll('button')) {
     const was = before.get(one), is = one.getBoundingClientRect();
-    if (!was || Math.abs(was.top - is.top) > 6 || Math.abs(was.left - is.left) > 6 || was.marks !== one.dataset.marks) movedAt.set(one, performance.now());
+    if (!was || Math.abs(was.top - is.top) > 6 || Math.abs(was.left - is.left) > 6 || was.marks !== one.dataset.marks || (cleared && is.bottom > over.top && is.top < over.bottom)) movedAt.set(one, performance.now());
   }
 }
 function show(still = true) {
@@ -116,8 +118,8 @@ setInterval(() => { if (message && message.until < Date.now()) { message = null;
 let known = null;
 function take(next, byHost = false) {
   if (evening && !byHost && ui.open !== null && findBooking(evening, ui.open) && !findBooking(next, ui.open)) {     // open a moment ago, and now cancelled by the guest or answered by a colleague
-    const { name, time } = findBooking(evening, ui.open);
-    if (!next.cancelled.some(one => one.id === ui.open)) say(name, `The booking for ${time} isn't on the list any more. It was cancelled, or a colleague has answered it.`, true);
+    const { name, time, state } = findBooking(evening, ui.open);
+    if (!next.cancelled.some(one => one.id === ui.open)) say(name, state === 'declined' ? 'The "no" can\'t be taken back any more: somebody else has one of the tables now, or the time is over.' : `The booking for ${time} isn't on the list any more. It was cancelled, or a colleague has answered it.`, true);
     ui.open = ui.move = ui.at = null;
   }
   const one = ui.open !== null && findBooking(next, ui.open);
@@ -277,8 +279,8 @@ addEventListener('keydown', event => {
 });
 $('jump').addEventListener('click', toNeeds);
 $('sign-out').addEventListener('click', async () => { await post('/api/host/sign-out').catch(() => {}); signIn(); });
-// What always stays in sight at the top: the whole bar, or on a phone only the messages.
-const bar = new ResizeObserver(() => document.documentElement.style.setProperty('--top', `${$('top').offsetHeight || $('news').offsetHeight}px`));
+// What always stays in sight: the whole bar at the top, or on a phone only the messages, at the bottom.
+const bar = new ResizeObserver(() => { const { style } = document.documentElement, top = $('top').offsetHeight; style.setProperty('--top', `${top}px`); style.setProperty('--below', `${top ? 0 : $('news').offsetHeight}px`); });
 bar.observe($('top')); bar.observe($('news'));
 
 // PEOPLE AT THE DOOR. The form stands in index.html, so nothing that comes from outside touches what's being typed.

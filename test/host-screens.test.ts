@@ -229,3 +229,18 @@ test('"Move ..." on the card of a table that is needed opens the choice right th
   const inside = sofia.moveTo.find((spot: any) => spot.breaksPromise).tables; assert.match(parts.needs(evening, ui({ ...at, move: inside })).text, /Sofia Marchetti was promised the window[^]*Move anyway/);
   for (const move of ['choose', inside]) { const all = keys(evening, { ...at, move }); assert.equal(new Set(all).size, all.length, 'every key once on the page'); }
 });
+test('where an Undo was possible before and isn\'t any more, the opened booking says why in one line', async t => {
+  const app = await openApp(t, '19:00'), all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], says = async (id: number) => { const evening = await app.evening(), one = evening.bookings.find((of: any) => of.id === id), text = drawn(evening, { open: id }); assert.equal(/can't be taken back/.test(text), one.noUndo !== null); assert.ok(!(one.can.undo && one.noUndo)); return one.noUndo && text.match(/data-key="noundo">([^<]*)</)![1]!.replaceAll('&#39;', "'").replaceAll('&quot;', '"'); };
+  app.block(all.filter(table => ![9, 10].includes(table))); const [william, daniel] = [await app.book({ people: 6, time: '20:00', name: 'William Ashdown' }), await app.book({ people: 5, time: '20:00', name: 'Daniel Okonkwo' })], [[w], [d]] = [william.tables, daniel.tables];
+  assert.equal(await says(william.id), null, 'nothing to take back yet'); app.setTime('20:16'); await app.act(william.id, 'arrived'); assert.equal(await says(william.id), null); await app.act(william.id, 'left'); assert.equal(await says(william.id), null, 'it has its Undo');
+  const priya = await app.door(4); await app.act(priya, 'seat', { tables: [w] }); assert.equal(await says(william.id), `"They've left" can't be taken back: Priya Raman has table ${w} now.`); assert.equal(await says(priya), null, 'never had an Undo');
+  await app.act(daniel.id, 'give'); assert.equal(await says(daniel.id), null); await app.book({ people: 4, time: '20:30', name: 'Nora Vance' }); assert.equal(await says(daniel.id), `"Give away" can't be taken back: Nora Vance has table ${d} from 20:30.`);
+  app.setTime('22:30'); assert.equal(await says(daniel.id), '"Give away" can\'t be taken back: their time is over.');
+  const late = await openApp(t), { id } = await late.book({ time: '18:00' }); late.setTime('18:00'); await late.act(id, 'arrived'); late.setTime('19:30'); assert.match(drawn(await late.evening(), { open: id }), /&quot;Arrived&quot; can't be taken back: their time is over\./);
+});
+test('two notices at the top: the one about who cancelled is short then and comes first, so that the other one, with its Undo, stays where it is', async t => {
+  const { app, evening, link } = await friday(t, '20:16'), maya = named(evening, 'Maya'); await app.send('POST', `/api/bookings/${link('Lucas')}/cancel`, {}); await app.act(maya.id, 'left'); const now = await app.evening();
+  const top = (of: any, message: object | null) => parts.news(of, { message, lost: null }).text.replace(/<svg[^]*?<\/svg>/g, ''), message = { name: maya.name, text: 'Table 3 is free again.', undo: { id: maya.id, what: 'left' } };
+  assert.match(top(now, null), /became free for that time/); const both = top(now, message); assert.match(both, /Cancelled: <b>Lucas Fontaine<\/b>, 21:30</); assert.ok(!both.includes('became free')); assert.ok(both.indexOf('data-key="away"') < both.indexOf('data-key="undo-top'));
+  await app.send('POST', `/api/bookings/${link('Nadia')}/cancel`, {}); assert.match(top(await app.evening(), message), /Cancelled: <b>2 bookings<\/b></);
+});
