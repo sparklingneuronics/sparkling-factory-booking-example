@@ -62,7 +62,7 @@ function watchButtons(work) {
   }
 }
 function show(still = true) {
-  watchButtons(() => (still ? holdStill(drawAll) : drawAll()));
+  watchButtons(() => (still && $('days').children.length ? holdStill(drawAll) : drawAll()));      // the first time there's nothing yet that could be held
 }
 function drawAll() {
   patch($('news'), evening ? news(evening, { message, lost, away, day: other.day }) : html`${lost && html`<p class="news stop"><span>${lost.offline ? "There's no connection to the app." : 'The app has a problem.'} We keep trying.</span></p>`}`);
@@ -234,7 +234,7 @@ function visit(day) {
 }
 function toNeeds() { visit(null); $('list').scrollIntoView({ block: 'start', behavior: 'instant' }); $('needs-title').focus({ preventScroll: true }); }
 let touched = Date.now();                                  // when the host last did anything here
-for (const kind of ['pointerdown', 'keydown', 'wheel']) addEventListener(kind, () => { touched = Date.now(); }, { capture: true, passive: true });
+for (const kind of ['pointerdown', 'click', 'keydown', 'wheel']) addEventListener(kind, () => { touched = Date.now(); }, { capture: true, passive: true });
 setInterval(() => {
   if (!other.day || !backByItself(evening, other.day, Date.now() - touched)) return;
   visit(null);
@@ -251,12 +251,13 @@ const HERE = {
   others: id => { ui.others = ui.others === id ? null : id; show(); },
   finished: () => { ui.finished = !ui.finished; show(); },
 };
+const tooSoon = (event, button) => event.detail > 0 && performance.now() - (movedAt.get(button) ?? -Infinity) < SETTLED;      // this button has only just come under the finger
 document.addEventListener('click', event => {
   const button = tapped(event, 'button[data-do]');
   if (!button || !evening) return;
   const { do: what, id, tables, anyway } = button.dataset;
   if (HERE[what]) return HERE[what](Number(id), button.dataset);
-  if (event.detail > 0 && performance.now() - (movedAt.get(button) ?? -Infinity) < SETTLED) return;                  // this button has only just come under the finger
+  if (tooSoon(event, button)) return;
   if (what === 'away') return putAway(button.dataset.marks.split(','));
   const spot = tables && { tables: tables.split(',').map(Number) };
   if (what === 'undo') return act(button, what, Number(id), { what: button.dataset.what });
@@ -290,7 +291,7 @@ function showAdding() {
   $('door-name').setAttribute('aria-invalid', String(form.problem !== '' && !$('door-name').value.trim()));
 }
 function closeAdding() { form.open = false; form.problem = ''; show(); $('add').focus(); }
-$('add').addEventListener('click', () => { if (form.open) return closeAdding(); form.open = true; show(false); $('door-name').focus(); });
+$('add').addEventListener('click', event => { if (tooSoon(event, $('add'))) return; if (form.open) return closeAdding(); form.open = true; show(false); $('door-name').focus(); });
 $('door-people').addEventListener('click', event => { const many = tapped(event, '[data-people]')?.dataset.people; if (many) { form.people = Number(many); form.problem = ''; show(); } });
 $('adding').addEventListener('submit', async event => {
   event.preventDefault();
