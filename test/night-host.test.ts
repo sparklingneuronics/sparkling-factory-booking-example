@@ -165,13 +165,13 @@ test('thousands of random steps with every Undo: never two parties at one table,
     const before = new Map<string, string>();              // what each slip has changed, to compare after its Undo
     for (let step = 0; step < 400; step++, steps++) {
       if (random(3) === 0) now += random(5);
-      const ids = (db.prepare('SELECT id FROM bookings').all() as { id: number }[]).map(one => one.id), kind = random(10);
+      const ids = (db.prepare('SELECT id FROM bookings ORDER BY id').all() as { id: number }[]).map(one => one.id), kind = random(10);
       if (kind < 3 || !ids.length) attempt('book', () => book(context, { requestId: newId(), name: `Guest ${guest}`, phone: `07700 ${100000 + guest++}`, people: pick([1, 2, 2, 3, 4, 4, 5, 7, 8, 8]), day: pick(['2026-12-18', '2026-12-18', '2026-12-18', '2026-12-19']), time: pick(startTimes), wish: pick(['any', 'any', 'window']) }));
       else if (kind === 3) attempt('door', () => addAtDoor(context, { requestId: newId(), name: 'At the door', people: 1 + random(8) }));
-      else if (kind === 4 && random(3) === 0) attempt('cancel', () => cancel(context, pick((db.prepare('SELECT link FROM bookings WHERE link IS NOT NULL').all() as { link: string }[]).map(one => one.link))));
+      else if (kind === 4 && random(3) === 0) attempt('cancel', () => cancel(context, pick((db.prepare('SELECT link FROM bookings WHERE link IS NOT NULL ORDER BY id').all() as { link: string }[]).map(one => one.link))));
       else {
         const action = pick(['arrived', 'arrived', 'keep', 'give', 'give', 'give', 'here', 'seat', 'seat', 'left', 'left', 'move', 'yes', 'no', 'no', 'remove'] as const), fit = { arrived: 'booked', give: 'booked', left: 'seated', yes: 'asked', no: 'asked', seat: 'waiting' }[action as string];
-        const fitting = fit && random(4) ? (db.prepare('SELECT id FROM bookings WHERE status = ?').all(fit) as { id: number }[]).map(one => one.id) : [], id = pick(fitting.length ? fitting : ids), was = row(id);       // mostly something that can work, and some that can't
+        const fitting = fit && random(4) ? (db.prepare('SELECT id FROM bookings WHERE status = ? ORDER BY id').all(fit) as { id: number }[]).map(one => one.id) : [], id = pick(fitting.length ? fitting : ids), was = row(id);       // mostly something that can work, and some that can't
         const acts = attempt(action, () => hostAct(context, id, action as HostAction, action === 'move' ? { tables: pick([[1], [4], [5], [9], [10], [1, 2], [5, 6], [7, 8]]), breakPromise: true } : {}));
         if (acts && ['arrived', 'left', 'no', 'give'].includes(action) && was !== row(id)) { before.set(`${action}:${id}`, was); if (random(2)) step--; }
         // half of the slips are taken back at once, others after a while or never
