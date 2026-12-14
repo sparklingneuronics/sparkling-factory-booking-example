@@ -20,16 +20,25 @@ const all = async (app: App, id: number, link?: string) => ({
 const same = (a: unknown, b: unknown) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
 
 // SLIP-1: "ARRIVED"
-for (const [state, time, more] of [['booked', '19:50', {}], ['due', '20:04', {}], ['late', '20:12', { people: 7 }], ['decide', '20:20', {}], ['kept', '20:20', {}], ['decide', '21:40', {}]] as const) test(`"Arrived" by mistake, at ${time}: Undo brings back "${state}" with the same times`, async t => {
+for (const [state, time, more] of [['booked', '19:50', {}], ['due', '20:04', {}], ['late', '20:12', { people: 7 }], ['decide', '20:20', {}], ['kept', '20:20', {}], ['decide', '21:29', {}]] as const) test(`"Arrived" by mistake, at ${time}: Undo brings back "${state}" with the same times`, async t => {
   const app = await openApp(t), one = await app.book(more); app.setTime('19:55'); await app.send('POST', `/api/bookings/${one.link}/late`, { minutes: 20 });
   if (state === 'kept') { app.setTime('20:16'); assert.equal(code(await app.act(one.id, 'keep')), 'ok'); }
-  if (time === '21:40') app.setTime('21:20'); else app.setTime(time);
-  const before = time === '21:40' ? null : await all(app, one.id, one.link);
-  if (before) assert.equal((await app.seen(one.id)).state, state);
-  assert.equal(code(await app.act(one.id, 'arrived')), 'ok'); app.setTime(time); assert.equal((await app.seen(one.id)).can.undo, true);
+  app.setTime(time); const before = await all(app, one.id, one.link); assert.equal((await app.seen(one.id)).state, state);
+  assert.equal(code(await app.act(one.id, 'arrived')), 'ok'); assert.equal((await app.seen(one.id)).can.undo, true);
   assert.equal(code(await undo(app, one.id, 'arrived')), 'ok');
-  if (before) same(await all(app, one.id, one.link), before); else assert.deepEqual([(await app.seen(one.id)).state, (await app.seen(one.id)).timeOver], ['decide', true], 'long after: back all the same');
+  same(await all(app, one.id, one.link), before);
   assert.equal(code(await undo(app, one.id, 'arrived')), 'already', 'twice is fine'); assert.equal((await app.seen(one.id)).state, state);
+});
+test('"Arrived" can\'t be taken back once their time is over: until "They\'ve left" the table is theirs, nobody can book it, and the next party is in sight', async t => {
+  const app = await openApp(t); app.block(except(2)); const hugo = await app.book({ time: '18:00', name: 'Hugo' }), sofia = await app.book({ time: '20:30', name: 'Sofia' }); app.setTime('18:00'); await app.act(hugo.id, 'arrived');
+  app.setTime('19:29'); assert.equal((await app.seen(hugo.id)).can.undo, true);
+  for (const time of ['19:30', '19:35', '20:29']) {
+    app.setTime(time); const before = await all(app, hugo.id, hugo.link); assert.equal((await app.seen(hugo.id)).can.undo, false, time);
+    const late = await undo(app, hugo.id, 'arrived'); assert.deepEqual([late.status, code(late)], [409, 'time_over'], time); assert.match(late.body.error.message, /They've left/); same(await all(app, hugo.id, hugo.link), before);
+  }
+  await app.send('POST', `/api/bookings/${sofia.link}/cancel`, {}); assert.equal((await app.tryBook({ time: '20:30' })).status, 409, 'they still sit there');
+  await app.act(hugo.id, 'left'); assert.equal(code(await undo(app, hugo.id, 'left')), 'ok'); assert.equal(code(await undo(app, hugo.id, 'arrived')), 'time_over', 'also not one after the other'); assert.equal((await app.seen(hugo.id)).state, 'seated');
+  assert.equal((await app.tryBook({ time: '21:30' })).status, 409, 'and no other Undo frees it either');
 });
 test('who was seated from the door never had an "Arrived" to take back', async t => {
   const app = await openApp(t), one = await app.book({ people: 4 }); app.setTime('20:15');
@@ -88,7 +97,7 @@ test('"No" has no Undo once one of the two tables is taken, or when the time the
 test('after 05:00 nothing of the evening before can be taken back, also not a "No" for a later day', async t => {
   const app = await openApp(t, '21:00'), [sits, left] = [await app.book({ time: '21:30' }), await app.book({ time: '21:30' })], eight = await app.book({ people: 8, day: '2026-12-19' }); app.setTime('21:30');
   for (const { id } of [sits, left]) await app.act(id, 'arrived'); await app.act(left.id, 'left'); app.setTime('04:59', '2026-12-19'); await app.act(eight.id, 'no');
-  assert.deepEqual([(await app.seen(sits.id)).can.undo, (await app.seen(left.id)).can.undo, (await app.evening()).declined.length], [true, true, 1]);
+  assert.deepEqual([(await app.seen(sits.id)).can.undo, (await app.seen(left.id)).can.undo, (await app.evening()).declined.length], [false, true, 1]);
   app.setTime('05:00', '2026-12-19'); assert.deepEqual([code(await undo(app, sits.id, 'arrived')), code(await undo(app, sits.id, 'left')), code(await undo(app, left.id, 'left')), code(await undo(app, eight.id, 'no')), (await app.evening()).declined], ['not_possible', 'time_over', 'time_over', 'time_over', []]);
   assert.deepEqual([(await app.guest(sits.link)).state, (await app.guest(eight.link)).state], ['left', 'declined']);
 });
@@ -179,7 +188,10 @@ test('thousands of random steps with every Undo: never two parties at one table,
           const [what, of] = slip.split(':') as [string, string]; before.delete(slip);
           const { status } = db.prepare('SELECT status FROM bookings WHERE id = ?').get(Number(of)) as { status: string };
           if (status !== { arrived: 'seated', left: 'left', no: 'declined', give: 'given' }[what]) continue;
-          if (attempt(`undo ${what}`, () => hostAct(context, Number(of), 'undo', { what }))) { assert.equal(row(Number(of)), stood, slip); restored++; }
+          if (attempt(`undo ${what}`, () => hostAct(context, Number(of), 'undo', { what }))) { 
+            assert.equal(row(Number(of)), stood, slip); restored++;
+            if (what === 'arrived') { db.exec('SAVEPOINT again'); hostAct(context, Number(of), 'arrived'); db.exec('ROLLBACK TO again; RELEASE again'); }      // a slip with Undo can be put right, too: they may still sit there
+          }
         }
       }
       const taken = new Map<number, number>();

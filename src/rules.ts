@@ -76,8 +76,10 @@ export const why: Record<'arrived' | 'keep' | 'give' | 'undo' | 'here' | 'left' 
   undo: (one, room) => {                                   // UNDO-1, SLIP-1: the newest of the four things in UNDOES
     const done = Object.values(UNDOES).some(([after]) => after === one.status), tonight = eveningOf(room.now);
     if (!done) return wrongMoment(one, room);
-    // People from the door sit down with "Seat at ...", so there's no "Arrived" to take back. Everybody else who sits there can go back to how it was: their table is still theirs.
-    if (one.status === 'seated') return one.kind === 'guest' && one.door_since === null ? null : no('not_possible', 'They were seated from the door, so there\'s no "Arrived" to take back.', { state: 'seated' });
+    // People from the door sit down with "Seat at ...", so there's no "Arrived" to take back. Everybody else can go back to how it was while their table is still theirs.
+    // Not once their time is over: the table would be free for others although they may still sit there, and "Arrived" couldn't put it right any more.
+    if (one.status === 'seated') return one.kind !== 'guest' || one.door_since !== null ? no('not_possible', 'They were seated from the door, so there\'s no "Arrived" to take back.', { state: 'seated' })
+      : room.now >= one.until ? no('time_over', 'Their time is over, so "Arrived" can\'t be taken back any more. When nobody sits there, tap "They\'ve left".') : null;
     if ((one.no_ms === null ? one.evening : eveningOf(minuteOf(one.no_ms))) < tonight) return no('time_over', "That evening is over, so this can't be taken back any more.");
     if (one.status !== 'left' && room.now >= one.until) return no('time_over', 'The time for this table is over.');
     // The same two things that the data file itself refuses: somebody has the table for a part of their time, or sits there now. Whoever comes only after their planned end doesn't count: as before the slip, the host is warned.

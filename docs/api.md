@@ -291,7 +291,7 @@ Who comes on one of the `days`, only to look at (DAYS-1). Ask it every few secon
 | `state` | `what` | Back to | Until |
 |---|---|---|---|
 | `given` | `give` | what it was: `decide` | somebody else has the table, or their time is over |
-| `seated` | `arrived` | what it was: `booked`, `due`, `late`, `kept` or `decide` | they've left. Not for people seated from the door |
+| `seated` | `arrived` | what it was: `booked`, `due`, `late`, `kept` or `decide` | their planned end (`until`): after it the table stays theirs until `left`, and Undo answers `time_over`. Not for people seated from the door |
 | `left` | `left` | `seated`, until the same time | somebody sits there, or has the table for a part of their time. Who has it only after their planned end doesn't count, the host is warned as before |
 | `declined` | `no` | `asked`, with the tables pencilled in | one of the tables is taken, or their time is over |
 
