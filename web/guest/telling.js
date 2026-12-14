@@ -19,11 +19,12 @@ export function telling({ now, booking: one }) {
     case 'left': return say('Over', 'check', `Thank you, ${hello}`, 'We hope to see you again.', OFF);
     case 'given': return say('Not held', 'gone', 'Your table is no longer held', `We held it until ${held}${past ? '.' : " and can't promise it any more."}${invited}`, { off: true, keep: !past });
     case 'cancelled': return say('Cancelled', 'gone', 'Your booking is cancelled', 'Nothing is booked any more.', OFF);
-    case 'declined': return say('Not booked', 'gone', "Sorry, we can't seat you then", `The restaurant said no to ${people(one.people)} at ${one.time}. Nothing is booked.`, OFF);
+    case 'declined': return say('Not booked', 'gone', "Sorry, we can't seat you then", `The restaurant said no to ${people(one.people)} at ${one.time}. Nothing is booked.`, { off: true, keep: !past });        // the restaurant can still take its "no" back
     default: return say('Over', 'clock', 'That evening is over', 'You can book a table for another day.', OFF);
   }
 }
 export function tableWords(one) {
+  if (one.state === 'asked') return 'None yet: the restaurant answers first';       // some are pencilled in, but that sounds like a promise
   if (one.windowLost) return 'Inside, not by the window';
   if (one.wish === 'window') return one.twoTables ? 'By the window, two tables pushed together' : 'By the window, held for you';
   return one.twoTables ? 'Two tables, pushed together' : 'Anywhere: we picked one that fits';

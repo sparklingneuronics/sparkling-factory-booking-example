@@ -31,7 +31,7 @@ test('db:new makes the file and the test host, never prints the password, never 
   assert.ok(password.length >= 20); assert.ok(!made.out.includes(password)); assert.match(made.out, /PRACTICE=1 PRETEND_NOW=2026-12-18T19:52 npm start/);
   assert.match(links, /Maya Lindgren: \/b\/[\w-]{32}\n/);
   for (const file of ['restaurant.db', 'host-password.txt', 'guest-links.txt']) assert.equal(statSync(join(data, file)).mode & 0o077, 0, `${file} is only for this user`);
-  const again = run('scripts/db-new.ts'); assert.equal(again.status, 1); assert.match(again.out, /db:drop/);
+  const again = run('scripts/db-new.ts'); assert.equal(again.status, 1); assert.match(again.out, /Nothing was changed/);
   assert.equal(readFileSync(join(data, 'host-password.txt'), 'utf8').trim(), password);
   assert.equal(run('scripts/db-drop.ts').status, 0);
   for (const file of ['restaurant.db', 'restaurant.db-wal', 'host-password.txt', 'guest-links.txt']) assert.equal(existsSync(join(data, file)), false, file);

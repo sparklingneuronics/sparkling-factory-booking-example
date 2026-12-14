@@ -8,7 +8,7 @@ export const fitsWindow = (free, chosen) => chosen.people <= free.windowSeats;
 const firstDay = free => (free.days.find(one => one.times.some(time => time.any)) ?? free.days.find(one => one.open)).day;
 
 // Takes away what isn't possible any more, and answers with what was lost, to tell the guest: { text, time, window } or null.
-// `changed` is true when the guest has just changed something, and false when the world has: somebody was faster, or the time is over.
+// `changed` is true when the guest has just changed something, and false when the world has: somebody was faster, or the time is over. Their own booking is the guest's change, too.
 export function tidy(free, chosen, changed) {
   const { day, time } = chosen, small = fitsWindow(free, chosen), wanted = chosen.wish === 'window';
   if (!dayIn(free, chosen)?.open) {                        // at the beginning, or after midnight
@@ -16,17 +16,17 @@ export function tidy(free, chosen, changed) {
     return day ? { text: `${dayName(day)} can't be booked any more. Please choose another day.`, time: '', window: false } : null;
   }
   if (!small) chosen.wish = 'any';                         // no window table is big enough
-  const slot = slotIn(free, chosen);
+  const slot = slotIn(free, chosen), at = `${time} on ${dayName(day)}`;      // the day too: they may be looking at another one by the time they read it
   if (time && !slot?.any) {
     chosen.time = '';
     if (wanted && small) chosen.wish = '';
     const over = chosen.day === free.now.day && time < free.now.time;
-    return { text: over ? `It's after ${time} now, so that time can't be booked any more.` : changed ? `${time} isn't free for ${people(chosen.people)} on ${dayName(chosen.day)}.` : `${time} isn't free any more: somebody was faster.`, time, window: wanted && small };
+    return { text: over ? `It's after ${time} now, so ${at} can't be booked any more.` : changed ? `${at} isn't free for ${people(chosen.people)}.` : `${at} isn't free any more: somebody was faster.`, time, window: wanted && small };
   }
   if (wanted && !small) return { text: `Our window tables seat up to ${free.windowSeats}, so we look for room anywhere.`, time: '', window: false };
   if (wanted && time && !slot.window) {
     chosen.wish = '';
-    return { text: changed ? `No window table is free at ${time}.` : `No window table is free at ${time} any more: somebody was faster.`, time, window: true };
+    return { text: changed ? `No window table is free at ${at}.` : `No window table is free at ${at} any more: somebody was faster.`, time, window: true };
   }
   return null;
 }

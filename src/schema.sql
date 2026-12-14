@@ -85,4 +85,9 @@ CREATE TABLE sessions (
   ends_ms    INTEGER NOT NULL
 ) STRICT;
 
-PRAGMA user_version = 2;
+CREATE TABLE marks (                                      -- browsers where the host has signed in before: their wrong passwords are counted apart
+  mark_hash TEXT PRIMARY KEY,                             -- the cookie's value itself isn't stored
+  ends_ms   INTEGER NOT NULL
+) STRICT;
+
+PRAGMA user_version = 3;

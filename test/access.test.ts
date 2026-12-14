@@ -52,7 +52,7 @@ test('every host call needs the session: without one, with a made-up one, with a
   const again = await app.signIn(); app.waitReal(14 * 60 + 1); await refused(again, 'too old');
 });
 test('the cookie: random, HttpOnly, SameSite; the data file keeps neither it nor the password', async t => {
-  const app = await openApp(t), reply = await app.send('POST', '/api/host/sign-in', { password: PASSWORD }), set = String(reply.headers['set-cookie']), other = await app.signIn();
+  const app = await openApp(t), reply = await app.send('POST', '/api/host/sign-in', { password: PASSWORD }), set = String(reply.headers['set-cookie']![0]), other = await app.signIn();
   assert.match(set, /^host_8509=[\w-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=50400$/); assert.notEqual(set.split(';')[0], other);
   const stored = JSON.stringify([app.db.prepare('SELECT * FROM host').all(), app.db.prepare('SELECT * FROM sessions').all()]);
   assert.ok(!stored.includes(PASSWORD)); assert.ok(!stored.includes(other.split('=')[1]!));

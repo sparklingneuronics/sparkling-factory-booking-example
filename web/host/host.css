@@ -5,7 +5,7 @@
 [aria-busy="true"] { opacity: .55; }
 
 /* the top: always in sight, with a place kept free for messages, so that nothing below moves when one comes */
-.top { position: sticky; top: 0; z-index: 5; display: grid; grid-template: auto 28px minmax(46px, auto) / auto minmax(0, 1fr) auto auto auto; gap: 4px 24px; align-items: center; padding: 0 24px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: 0; z-index: 5; display: grid; grid-template: auto 28px 46px / auto minmax(0, 1fr) auto auto auto; gap: 4px 24px; align-items: center; padding: 0 24px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
 .top > header { display: contents; }
 .practice { grid-column: 1 / -1; margin: 0 -24px 4px; padding: 5px 24px; background: var(--late-bg); color: var(--late); border-bottom: 2px solid var(--late-line); font-size: 15px; font-weight: 600; }
 .host .brand { grid-column: 1; grid-row: 2 / 4; font: 600 19px/1.2 var(--title); }
@@ -13,27 +13,42 @@
 .sums { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 2px 18px; padding-top: 10px; font-size: 14px; color: var(--soft); }
 .sums b { color: var(--ink); }
 .top:not(:has(.news)) .sums { grid-row: 2 / 4; padding: 10px 0 0; }
-.slot { grid-column: 2; grid-row: 3; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.slot { grid-column: 2; grid-row: 3; display: flex; gap: 6px; align-items: center; min-width: 0; }      /* always one line of them: a bar that grows would cover the days and the list */
 .jump { grid-column: 3; grid-row: 2 / 4; border-radius: 99px; }
 .clock { grid-column: 4; grid-row: 2 / 4; font: 600 34px/1 var(--title); font-variant-numeric: lining-nums tabular-nums; text-align: center; }
 .clock small { display: block; margin-top: 3px; font: 600 12px/1 var(--font); color: var(--late); }
 .clock.old { color: var(--soft); }
 .clock.old small { color: var(--stop); }
 .out { grid-column: 5; grid-row: 2 / 4; font-size: 14px; }
-.news { flex: 1 1 340px; display: flex; gap: 8px; align-items: center; min-height: 46px; padding: 1px 1px 1px 12px; border-radius: var(--r-small); background: var(--accent-bg); font-size: 15px; line-height: 1.3; }
+/* what doesn't fit is cut off after two lines; the buttons always stay in sight */
+.news { flex: 1 1 0; min-width: 0; display: flex; gap: 8px; align-items: center; min-height: 46px; padding: 1px 1px 1px 12px; border-radius: var(--r-small); background: var(--accent-bg); font-size: 15px; line-height: 1.3; }
 .news .ic { color: var(--accent); }
 .news.stop { background: var(--stop-bg); box-shadow: inset 0 0 0 1px var(--stop); }
 .news.stop .ic { color: var(--stop); }
 .news.calls { background: var(--late-bg); color: var(--late); font-weight: 600; }
 .news.calls .ic { color: inherit; }
 .news span { min-width: 0; overflow-wrap: anywhere; }
-.news > span { padding-block: 5px; }
+.news > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.news.short { flex: 0 1 290px; }
 .news button { flex: none; margin-left: auto; }
+
+/* the days: tonight, and the ones that can only be looked at */
+.days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; padding: 14px 24px 0; }
+.days:empty { display: none; }
+.days button { padding: 5px 8px; font-size: 15px; line-height: 1.3; }
+.days small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); }
+.days [aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.host .page:has(> .other:not([hidden])) { grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }      /* never shorter than the window, so that the row of days stays under the finger */
+.other > .headline { position: sticky; top: var(--top, 0px); z-index: 2; margin: -18px -16px 0; padding: 14px 16px 10px; background: var(--card); border-radius: var(--r) var(--r) 0 0; border-bottom: 1px solid var(--line); }
+#back .chip { margin-left: 6px; }
+@media (min-width: 800px) { #back .chip { display: none; } }        /* the button at the top, always in sight there, says it already */
+.other .line.opened { scroll-margin-top: calc(var(--top, 0px) + 80px); }
 
 /* the room beside the list */
 .host .page { grid-template-columns: minmax(340px, 42%) minmax(0, 1fr); gap: 18px; padding: 18px 24px; align-items: start; }
 .host .map { grid-column: 1; grid-row: 1; position: sticky; top: calc(var(--top, 100px) + 14px); gap: 12px; }
-.host .list { grid-column: 2; grid-row: 1; gap: 18px; overflow-anchor: none; }
+.host .list { grid-column: 2; grid-row: 1; gap: 18px; overflow-anchor: none; scroll-margin-top: calc(var(--top, 0px) + 14px); }
+.host .other { overflow-anchor: none; }
 .headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .headline h2:focus { outline: none; }
 .headline button { min-height: 40px; font-size: 14px; }
@@ -48,7 +63,7 @@
 .need.is-decide-line { border-left-color: var(--stop); }
 .need.is-late-line { border-left-color: var(--late-line); }
 .need.is-asked-line { border-left-color: var(--ask); }
-.need.is-given-line { border-left-color: var(--soft); }
+.need:is(.is-given-line, .is-declined-line) { border-left-color: var(--soft); }
 .need.is-decide-line, .fresh { animation: call 2.4s ease-in-out infinite; }
 @keyframes call { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--stop) 35%, #0000); } }
 @media (prefers-reduced-motion: reduce) { .need, .fresh { animation: none !important; } .fresh { box-shadow: 0 0 0 3px color-mix(in srgb, var(--stop) 45%, #0000); } }
@@ -104,19 +119,21 @@
 @media (max-height: 720px) and (min-width: 800px) { .legend .chip { font-size: 11px; padding: 1px 6px; } .host .map { padding-block: 10px; gap: 8px; } }
 @media (max-width: 1099px) { .host .clock { font-size: 28px; } .top { column-gap: 14px; } }
 
-/* a phone: one under the other; only the message stays at the top */
+/* a phone: one under the other; only the messages stay in sight, at the bottom */
 @media (max-width: 799px) {
   .top { display: contents; }
   .practice { margin: 0; padding: 6px 16px; font-size: 14px; }
   .top > header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 12px; align-items: center; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
   .host .brand, .clock, .out, .sums, .jump { grid-area: auto; }
   .host .brand { order: 1; } .clock { order: 2; } .out { order: 3; } .sums { order: 4; grid-column: 1 / -1 !important; padding: 0; } .jump { order: 5; grid-column: 1 / -1 !important; justify-self: start; }
-  .slot { position: sticky; top: 0; z-index: 5; padding: 6px 12px 0; }
+  .slot { position: fixed; inset: auto 0 0; z-index: 5; flex-direction: column; align-items: stretch; padding: 0 12px calc(8px + env(safe-area-inset-bottom)); }      /* at the bottom, over the page: at the top it would cover the days or a heading, or push them away */
   .slot:empty, .slot:not(:has(.news)) { display: none; }
-  .news { box-shadow: 0 2px 8px #0003; }
-  .host .page { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .news, .news.short { flex: none; box-shadow: 0 2px 8px #0003; }
+  .news > span { -webkit-line-clamp: 4; padding: 0; margin-block: 5px; }
+  .days { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 12px 12px 0; }
+  .host:not(.sign-in) .page { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 12px 170px; }      /* the last things can be scrolled out from under the messages */
   .host :is(.map, .list) { grid-column: 1; grid-row: auto; position: static; }
-  .line.opened, .need.opened { scroll-margin-top: 70px; }
+  .line.opened, .need.opened { scroll-margin: 14px 0 calc(var(--below, 0px) + 18px); }
   .room { aspect-ratio: 10 / 9; max-height: none; }
   .more { padding-left: 0; }
   .seat small { display: none; } .seat.seat span { font-size: 12px; }
