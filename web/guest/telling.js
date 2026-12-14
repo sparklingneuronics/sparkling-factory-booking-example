@@ -19,7 +19,7 @@ export function telling({ now, booking: one }) {
     case 'left': return say('Over', 'check', `Thank you, ${hello}`, 'We hope to see you again.', OFF);
     case 'given': return say('Not held', 'gone', 'Your table is no longer held', `We held it until ${held}${past ? '.' : " and can't promise it any more."}${invited}`, { off: true, keep: !past });
     case 'cancelled': return say('Cancelled', 'gone', 'Your booking is cancelled', 'Nothing is booked any more.', OFF);
-    case 'declined': return say('Not booked', 'gone', "Sorry, we can't seat you then", `The restaurant said no to ${people(one.people)} at ${one.time}. Nothing is booked.`, OFF);
+    case 'declined': return say('Not booked', 'gone', "Sorry, we can't seat you then", `The restaurant said no to ${people(one.people)} at ${one.time}. Nothing is booked.`, { off: true, keep: !past });        // the restaurant can still take its "no" back
     default: return say('Over', 'clock', 'That evening is over', 'You can book a table for another day.', OFF);
   }
 }

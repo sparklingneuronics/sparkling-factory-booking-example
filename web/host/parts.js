@@ -223,7 +223,7 @@ export function room(evening, ui) {
     const place = html`style="--x:${first[0]};--y:${first[1]};--w:${last[0] + last[2] - first[0]}"`, seats = `${seatsOf(tables)} seats`;
     if (choice) return html`<button class="seat can" data-key="to-${key}" data-do="move" data-tables="${tables.join()}" ${place} aria-label="Move to ${name}, ${spotFacts(choice)}"><b class="num">${number}</b><span>Move here</span><small>${seats}</small></button>`;
     if (!one) return html`<div class="seat free" data-key="${key}" ${place}><b class="num">${number}</b><span>Free</span><small>${seats}</small></div>`;
-    const open = mine && mine.day === evening.evening && mine.state !== 'given' && mine.tables.some(id => tables.includes(id)), words = SHORT[one.state] ?? WORDS[one.state];
+    const open = mine && mine.day === evening.evening && !['given', 'declined'].includes(mine.state) && mine.tables.some(id => tables.includes(id)), words = SHORT[one.state] ?? WORDS[one.state];
     return html`<button class="seat is-${one.state} ${one.pastPlanned && one.next?.near && 'needed'} ${open && 'open'}" data-key="${key}" data-do="show" data-id="${one.id}" ${place} aria-label="${capital(name)}: ${one.name}, ${WORDS[one.state](one)}, ${words(one)}"><b class="num">${icon(one.state)}${number}</b><span>${firstName(one)}</span><small class="num">${words(one)}</small></button>`;
   })}<span class="way">${icon('door')} Door</span>`;
 }

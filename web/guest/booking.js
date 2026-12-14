@@ -13,25 +13,31 @@ let view = 'booking';                                      // or the question 'l
 let away = '', refusal = '', sending = false, asked = 0, newest = 0;
 
 const when = one => `${dayName(one.day)}, ${one.time}, ${people(one.people)}`;
+const waiting = one => one.state === 'asked' && !one.timeOver;
+// What has happened to the booking, with the time, the day and how many.
+const stands = one => {
+  const { title, text, off } = telling(answer), waits = waiting(one), comes = ['booked', 'due', 'late', 'kept', 'decide'].includes(one.state) && !one.timeOver;
+  return html`${chip(answer)}
+    <h1 tabindex="-1">${title}</h1>
+    ${off ? html`<p class="soft num">${when(one)}</p>` : html`<div><p class="when">${one.time}</p><p>${dayName(one.day)}, ${people(one.people)}</p></div>`}
+    ${text && html`<p>${text}</p>`}
+    ${one.yoursUntil && one.state !== 'decide' && html`<p><b>The table is yours until ${one.yoursUntil}${waits && ', if the restaurant says yes'}.</b></p>`}
+    ${one.windowLost && comes && html`<p class="tell late"><b>Your table has changed.</b> It isn't by the window any more: the restaurant had to move you. We're sorry. You still have a table, inside.</p>`}
+    ${one.saysLate && comes && html`<p class="tell"><b>The restaurant knows: you're coming about ${one.saysLate.minutes} minutes late, at around ${one.saysLate.about}.</b> ${one.state === 'kept' ? 'We look forward to seeing you.' : "That doesn't guarantee your table. The restaurant decides."}</p>`}
+    ${waits && html`<p class="tell ask"><b>Look at this page again.</b> The answer comes here, by itself.</p>`}`;
+};
 const VIEWS = {
   booking: one => {
-    const { title, text, off } = telling(answer), waits = one.state === 'asked' && !one.timeOver, comes = ['booked', 'due', 'late', 'kept', 'decide'].includes(one.state) && !one.timeOver;
-    return html`${chip(answer)}
-      <h1 tabindex="-1">${title}</h1>
-      ${off ? html`<p class="soft num">${when(one)}</p>` : html`<div><p class="when">${one.time}</p><p>${dayName(one.day)}, ${people(one.people)}</p></div>`}
-      ${text && html`<p>${text}</p>`}
-      ${one.yoursUntil && one.state !== 'decide' && html`<p><b>The table is yours until ${one.yoursUntil}${waits && ', if the restaurant says yes'}.</b></p>`}
-      ${one.windowLost && comes && html`<p class="tell late"><b>Your table has changed.</b> It isn't by the window any more: the restaurant had to move you. We're sorry. You still have a table, inside.</p>`}
-      ${one.saysLate && comes && html`<p class="tell"><b>The restaurant knows: you're coming about ${one.saysLate.minutes} minutes late, at around ${one.saysLate.about}.</b> ${one.state === 'kept' ? 'We look forward to seeing you.' : "That doesn't guarantee your table. The restaurant decides."}</p>`}
-      ${waits && html`<p class="tell ask"><b>Look at this page again.</b> The answer comes here, by itself.</p>`}
+    const { off } = telling(answer);
+    return html`${stands(one)}
       ${(one.can.late || one.can.cancel || off) && html`<div class="stack">${one.can.late && html`<button type="button" id="late" data-view="late">${one.saysLate ? 'Change how late I am' : "I'm running late"}</button>`}
-        ${one.can.cancel && !off && html`<button type="button" id="cancel" class="plain" data-view="cancel">${waits ? 'Take back my question' : 'Cancel booking'}</button>`}
+        ${one.can.cancel && !off && html`<button type="button" id="cancel" class="plain" data-view="cancel">${waiting(one) ? 'Take back my question' : 'Cancel booking'}</button>`}
         ${off && html`<a class="button main" href="/">Book another table</a>`}</div>`}`;
   },
-  late: one => html`<h1 tabindex="-1">How late will you be?</h1>
+  late: one => html`${stands(one)}<div class="parts choice"><h2 tabindex="-1">How late will you be?</h2>
       <div class="stack">${one.lateChoices.map(({ minutes, about }) => html`<button type="button" id="late-${minutes}" data-late="${minutes}" aria-pressed="${String(one.saysLate?.minutes === minutes)}">${minutes} minutes<small>, about ${about}</small></button>`)}</div>
       <p class="tell"><b>This doesn't guarantee your table.</b> It tells the restaurant that you're coming. We hold the table until ${one.heldUntil}; after that the restaurant decides.</p>
-      <button type="button" id="back" class="plain" data-view="booking">Back</button>`,
+      <button type="button" id="back" class="plain" data-view="booking">Back</button></div>`,
   cancel: one => html`<h1 tabindex="-1">${one.state === 'asked' ? 'Take back your question?' : 'Cancel your booking?'}</h1>
       <p>${when(one)}. The table is then free for somebody else.</p>
       <div class="stack"><button type="button" id="yes" class="stop" data-cancel>${one.state === 'asked' ? 'Yes, take it back' : 'Yes, cancel it'}</button><button type="button" id="no" data-view="booking">${one.state === 'asked' ? 'No, keep asking' : 'No, keep it'}</button></div>`,
@@ -94,7 +100,12 @@ box.addEventListener('click', event => {
   const button = tapped(event, 'button');
   if (!button) return;
   const { view: to, late } = button.dataset;
-  if (to) { view = to; refusal = ''; show(); find('h1', box).focus(); box.scrollIntoView({ block: 'nearest' }); }
+  if (to) {                                                // how late: its choice stands under what they booked, and only as much is scrolled as it needs
+    view = to; refusal = ''; show();
+    const choice = find('.choice', box);
+    if (choice) find('h2', choice).focus({ preventScroll: true }); else find('h1', box).focus();
+    (choice ?? box).scrollIntoView({ block: 'nearest' });
+  }
   if (late) tell('late', { minutes: Number(late) }, `The restaurant knows: you're coming about ${late} minutes late. That doesn't guarantee your table.`);
   if ('cancel' in button.dataset) tell('cancel', {}, 'Your booking is cancelled.');
   if ('retry' in button.dataset) refresh();

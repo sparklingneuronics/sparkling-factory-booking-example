@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openApp, type App } from './app.ts';
+import { phone } from './phone.ts';
 
 const web = (file: string) => import(new URL(`../web/guest/${file}`, import.meta.url).href);
 const { telling, tableWords } = await web('telling.js'), { tidy, instead } = await web('choices.js');
@@ -90,4 +91,17 @@ test('"Copy link" where the browser has no clipboard: the link is marked, and th
   await part('copy').taps[0]();
   assert.equal(part('by-hand').hidden, false); assert.equal(marked, part('link')); assert.equal(part('link').textContent, '192.168.1.20:8500/b/abc');
   await new Promise(done => setTimeout(done, 150));        // the words for VoiceOver come a moment later
+});
+test('the page of a group that got a "no" ends like the others, with the link to keep, until that evening is past', async t => {
+  const app = await openApp(t), { open } = phone(t, app), { id, link } = await app.book({ people: 8 }); await app.act(id, 'no'); const page = await open(`/b/${link}`);
+  assert.deepEqual([page.part('keep').hidden, page.part('link-box').hidden, page.part('facts').hidden], [false, false, true]); assert.equal(page.part('link').textContent, `localhost:8509/b/${link}`); assert.match(page.words('booking'), /The restaurant said no.*Book another table/);
+  app.setTime('12:00', '2026-12-19'); await page.comeBack(); assert.equal(page.part('keep').hidden, true);
+});
+test('"I\'m running late" opens its choice under what they booked: the time, the day and how many stay in sight, and so do the table and the name', async t => {
+  const app = await openApp(t), { open } = phone(t, app), { link } = await app.book({ people: 4 }); app.setTime('19:50'); const page = await open(`/b/${link}`);
+  const before = page.words('booking').replace(/ I'm running late.*/, ''); assert.match(before, /You're booked, Maya 20:00 Friday 18 December, 4 people/);
+  const heading = { focus() {}, scrollIntoView() {}, querySelector: () => heading }; page.part('booking').querySelector = () => heading;
+  await page.tap('booking', { view: 'late' }); const asks = page.words('booking'); assert.ok(asks.startsWith(`${before} How late will you be? 10 minutes , about 20:10`), asks); assert.match(asks, /doesn't guarantee your table.*Back$/); assert.doesNotMatch(asks, /Cancel booking/);
+  assert.equal((page.part('booking').innerHTML.match(/<h1/g) ?? []).length, 1); assert.equal(page.part('keep').hidden, false); assert.match(page.words('facts'), /Maya Lindgren/);
+  await page.tap('booking', { late: '20' }); assert.match(page.words('booking'), /coming about 20 minutes late.*Change how late I am Cancel booking$/);
 });
