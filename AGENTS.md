@@ -9,9 +9,9 @@
 - **Check it:** `npm test`, and `npm run check` for the types (after `npm ci` once in a new worktree)
 - **A job's own database:** `npm run db:new` makes one in the job's own worktree, in `data/`, which git ignores; `npm run db:drop` removes it
 - **How people use it:** guests on a phone (iPhone size), the host on a laptop; the owner looks at both on this Mac. **How an agent can use it:** `agent-browser`, sound off, in its own session, closing only that one; the test host's password is in `data/host-password.txt` in the worktree, and the made-up guests' links, with `--evening`, in `data/guest-links.txt`
-- **Off limits without a yes:** the other apps running on this Mac (ports 4000, 4207, 4503, 4616, 5173-5199, 5307, 5432, 5440, 8321) and their databases, real guest data, folders outside this project
+- **Off limits without a yes:** other apps running on this computer and their databases, real guest data, folders outside this project
 - **A mistake really hurts in:** guests' personal data (names, phone numbers, notes such as allergies; only the host sees the full list), and the bookings (double-booked or lost)
-- **After a merge:** nothing, there's no remote
+- **After a merge:** nothing; pushing is the owner's job
 
 ## How we work
 
